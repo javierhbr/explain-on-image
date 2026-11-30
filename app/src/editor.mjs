@@ -1,9 +1,10 @@
 import { textFont,defaults,defaultStyle,SCALES,cleanSignature,clone,clamp,layout,imagePoint,normalRect,nextNumber,annotationBounds,hitAnnotation,moveAnnotation,History,cleanPreferences } from "./core.mjs";
 import { CompositionRenderer,renderSelection } from "./render.mjs";
 import { FrameScheduler } from "./frame-scheduler.mjs";
+import { packProject, unpackProject, cleanProject, PROJECT_FORMAT, PROJECT_MAX_BYTES } from "./project.mjs";
 import { validateImageBlob, outputFits, LIMITS } from "./image-policy.mjs";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const icons={collapse:"m6 6 6 6-6 6 M12 6l6 6-6 6",capture:"M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M8 8h8v8H8z",image:"M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M3 16l6-6 5 5 3-3 4 4 M16 7h.01",paste:"M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 11h8 M8 15h5",copy:"M8 8h12v13H8z M16 8V3H3v13h5",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",cursor:"m5 3 14 10-7 1-3 7z",arrow:"M4 20 20 4 M9 4h11v11",rectangle:"M3 5h18v14H3z",text:"M4 4h16 M12 4v17 M8 21h8",lock:"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3",blur:"M4 5h2m4 0h2m4 0h2M6 10h2m4 0h2m4 0h2M4 15h2m4 0h2m4 0h2M6 20h2m4 0h2m4 0h2",undo:"M8 4 3 9l5 5 M3 9h11a6 6 0 0 1 0 12",redo:"m16 4 5 5-5 5 M21 9H10a6 6 0 0 0 0 12",sliders:"M4 7h16M4 17h16 M8 4v6 M16 14v6",spark:"m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z",fit:"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",trash:"M3 6h18 M8 6V3h8v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7",check:"m4 12 5 5L20 6",toFront:"M5 3h14 M12 21V7 M7 12l5-5 5 5",forward:"M12 19V5 M7 10l5-5 5 5",backward:"M12 5v14 M7 14l5 5 5-5",toBack:"M5 21h14 M12 3v14 M7 12l5 5 5-5",canvas:"M2 8V4 M22 8V4 M22 6H2 M6 15v-3 M10 15v-3 M14 15v-3 M18 15v-3 M4 12h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"};
+const icons={collapse:"m6 6 6 6-6 6 M12 6l6 6-6 6",capture:"M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M8 8h8v8H8z",image:"M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M3 16l6-6 5 5 3-3 4 4 M16 7h.01",paste:"M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 11h8 M8 15h5",copy:"M8 8h12v13H8z M16 8V3H3v13h5",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",cursor:"m5 3 14 10-7 1-3 7z",arrow:"M4 20 20 4 M9 4h11v11",rectangle:"M3 5h18v14H3z",text:"M4 4h16 M12 4v17 M8 21h8",lock:"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3",blur:"M4 5h2m4 0h2m4 0h2M6 10h2m4 0h2m4 0h2M4 15h2m4 0h2m4 0h2M6 20h2m4 0h2m4 0h2",undo:"M8 4 3 9l5 5 M3 9h11a6 6 0 0 1 0 12",redo:"m16 4 5 5-5 5 M21 9H10a6 6 0 0 0 0 12",sliders:"M4 7h16M4 17h16 M8 4v6 M16 14v6",spark:"m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z",fit:"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",trash:"M3 6h18 M8 6V3h8v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7",check:"m4 12 5 5L20 6",folder:"M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z",project:"M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M8 3v5h7V3 M8 21v-6h8v6",toFront:"M5 3h14 M12 21V7 M7 12l5-5 5 5",forward:"M12 19V5 M7 10l5-5 5 5",backward:"M12 5v14 M7 14l5 5 5-5",toBack:"M5 21h14 M12 3v14 M7 12l5 5 5-5",canvas:"M2 8V4 M22 8V4 M22 6H2 M6 15v-3 M10 15v-3 M14 15v-3 M18 15v-3 M4 12h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"};
 for(const i of $$("[data-icon]"))i.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i.dataset.icon]||icons.rectangle}"/></svg>`;
 const canvas=$("#composition"),interaction=$("#interaction"),stage=$("#stage"),viewport=$("#viewport"),textEditor=$("#canvas-text-editor");
 let image=null,annotations=[],finish={...defaults},style={...defaultStyle},history=new History({annotations,finish,style});
@@ -29,7 +30,7 @@ function toast(message,error=false){clearTimeout(toastTimer);const el=$("#toast"
 function valid(result){if(result?.error){toast(result.error,true);return false;}return !!result;}
 function sync(){
   $("#undo").disabled=!history.canUndo;$("#redo").disabled=!history.canRedo;
-  $("#save").disabled=!image||busy;$("#copy").disabled=!image||busy;$("#delete").disabled=!selected;
+  $("#save").disabled=!image||busy;$("#save-project").disabled=!image||busy;$("#copy").disabled=!image||busy;$("#delete").disabled=!selected;
   const picked=find(selected),isImage=picked?.type==="image";$("#selection").hidden=!picked;$("#image-style").hidden=!isImage;
   $("#selection-kind").textContent=picked?(picked===base?"First image":{image:"Image",arrow:"Arrow",number:"Number",rectangle:"Rectangle",text:"Text",redact:"Redaction",blur:"Blur"}[picked.type]):"";
   if(isImage){$("#image-radius").value=picked.radius||0;$("#image-radius-value").textContent=(picked.radius||0)+" px";$("#image-shadow").checked=!!picked.shadow;$("#image-border").checked=!!picked.border;}
@@ -123,11 +124,41 @@ async function closeTab(tab){
 async function decodeImage(result){
   if(!(result.bytes instanceof Uint8Array))throw Error("The image does not contain valid data.");
   const blob=new Blob([result.bytes],{type:result.mime||"application/octet-stream"});
-  await validateImageBlob(blob);
+  const info=await validateImageBlob(blob);
   const bitmap=await createImageBitmap(blob);
   if(bitmap.width*bitmap.height>LIMITS.maxInputPixels||Math.max(bitmap.width,bitmap.height)>LIMITS.maxInputSide){bitmap.close();throw Error("The image exceeds the 28 MP or 12,000 pixels per side limit.");}
+  encoded.set(bitmap,{bytes:result.bytes,mime:info.mime});
   return bitmap;
 }
+// Original file bytes of each decoded image, so a project stores images exactly as added (no re-encoding).
+const encoded=new WeakMap();
+async function saveProject(){
+  if(!image||busy)return;finishTextEditor();finishDrag();busy=true;sync();
+  try{
+    const sources=new Map([["base",encoded.get(image)]]);
+    for(const a of annotations)if(a.type==="image"&&imageLayers.get(a.id))sources.set(a.id,encoded.get(imageLayers.get(a.id)));
+    if([...sources.values()].some(v=>!v))throw Error("An image in this canvas is missing its data.");
+    const bytes=packProject({app:"ExplainOnImage",format:PROJECT_FORMAT,canvasSize,base,annotations,finish,style},sources);
+    if(bytes.length>PROJECT_MAX_BYTES)throw Error("The project exceeds 400 MB. Remove or shrink some images.");
+    const result=await window.desktop.saveProject(bytes,active.name);if(!valid(result))return;
+    savedState=stateKey();active.name=result.name.replace(/\.eoi$/i,"");$("#document-name").textContent=active.name;renderTabs();
+    toast("Project saved · "+result.name);
+  }catch(e){toast("Could not save the project: "+e.message,true);}finally{busy=false;sync();}
+}
+// Opens a project as a new tab. Everything from the file is validated before use.
+export async function openProject(bytes,name="Project"){
+  if(tabs.length>=MAX_TABS){toast("Close a tab to open another project (8 max).",true);return;}
+  const bitmaps=new Map();
+  try{
+    const {doc,images}=unpackProject(bytes),p=cleanProject(doc,new Set(images.keys()));
+    for(const [key,source] of images)if(key==="base"||p.annotations.some(a=>a.type==="image"&&a.id===key))bitmaps.set(key,await decodeImage(source));
+    finishDrag();saveTab();
+    const tab={id:crypto.randomUUID(),name:String(name).replace(/\.eoi$/i,"")||"Project",image:bitmaps.get("base"),canvasSize:p.canvasSize,base:p.base,annotations:p.annotations,imageLayers:new Map([...bitmaps].filter(([k])=>k!=="base")),history:null,selected:null,zoom:1,fitMode:true,composition:null,migueBackup:null};
+    finish=p.finish;style=p.style;persist();
+    tabs.push(tab);loadTab(tab);tool="select";history=new History(state());savedState=stateKey();showDocument();
+  }catch(e){for(const b of bitmaps.values())b.close();toast("Could not open the project: "+e.message,true);}
+}
+async function chooseProject(){const r=await window.desktop.openProject();if(valid(r))await openProject(r.bytes,r.name);}
 async function addImageLayer(bitmap,position){
   if(annotations.filter(a=>a.type==="image").length>=32){bitmap.close();toast("This canvas supports up to 32 added images.",true);return;}
   const scale=Math.min(1,canvasSize.width*.65/bitmap.width,canvasSize.height*.65/bitmap.height);
@@ -162,7 +193,7 @@ async function capture(){
   const result=await window.desktop.capture(id);if(result)await loadImage(result,{asNewTab:true});
 }
 for(const button of $$("[data-action]"))button.addEventListener("click",async()=>{
-  if(busy)return;busy=true;sync();try{const action=button.dataset.action;if(action==="capture")await capture();if(action==="open"){const r=await window.desktop.openImage();for(const item of Array.isArray(r)?r:[r])await loadImage(item,{fromFile:true});}if(action==="paste")await pasteIntoCanvas();}catch(e){toast("Could not open the image: "+e.message,true);}finally{busy=false;sync();}
+  if(busy)return;busy=true;sync();try{const action=button.dataset.action;if(action==="capture")await capture();if(action==="open"){const r=await window.desktop.openImage();for(const item of Array.isArray(r)?r:[r])await loadImage(item,{fromFile:true});}if(action==="paste")await pasteIntoCanvas();if(action==="open-project")await chooseProject();}catch(e){toast("Could not open the image: "+e.message,true);}finally{busy=false;sync();}
 });
 async function pasteIntoCanvas(files=[]){
   if(files.length){for(const file of files)await loadImage({bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,name:file.name});}
@@ -183,7 +214,7 @@ document.addEventListener("drop",async event=>{
   if(!files.length)return;
   const position=image?point(event):null;
   busy=true;sync();
-  try{for(const file of files)await loadImage({bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,name:file.name},{position,fromFile:true});}
+  try{for(const file of files){if(/\.eoi$/i.test(file.name)){if(file.size>PROJECT_MAX_BYTES)toast("The project exceeds 400 MB.",true);else await openProject(new Uint8Array(await file.arrayBuffer()),file.name);continue;}await loadImage({bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,name:file.name},{position,fromFile:true});}}
   catch(e){toast("Could not add the image: "+e.message,true);}
   finally{busy=false;sync();}
 });
@@ -391,7 +422,7 @@ async function exportImage(kind){
     if(kind==="copy")toast("Full image copied to clipboard");else{$("#saved-name").textContent=result.name;$("#saved").hidden=false;}
   }catch(e){toast("Could not export: "+e.message,true);}finally{busy=false;sync();}
 }
-$("#copy").onclick=()=>exportImage("copy");$("#save").onclick=()=>exportImage("save");
+$("#save-project").onclick=saveProject;$("#copy").onclick=()=>exportImage("copy");$("#save").onclick=()=>exportImage("save");
 async function runDoctor(){
   const list=$("#doctor-checks");list.replaceChildren();$("#doctor-rerun").disabled=true;$("#doctor-settings").hidden=true;$("#doctor-relaunch").hidden=true;
   const result=await window.desktop.doctor();$("#doctor-rerun").disabled=false;if(!valid(result))return;
@@ -419,6 +450,8 @@ document.addEventListener("keydown",async event=>{
   if(mod&&key==="y"){event.preventDefault();redo();return;}
   if(mod&&["BracketRight","BracketLeft"].includes(event.code)){event.preventDefault();arrange(event.code==="BracketRight"?(event.shiftKey?"front":"forward"):(event.shiftKey?"back":"backward"));return;}
   if(mod&&key==="0"){event.preventDefault();fitMode=true;computeZoom();drawSelection();return;}
+  if(mod&&event.shiftKey&&key==="s"){event.preventDefault();if(!busy)await saveProject();return;}
+  if(mod&&key==="o"){event.preventDefault();if(!busy){busy=true;sync();try{await chooseProject();}finally{busy=false;sync();}}return;}
   if(mod&&key==="s"){event.preventDefault();await exportImage("save");return;}
   if(event.key==="Escape"){if(drag){if(drag.kind==="create")annotations=annotations.filter(a=>a.id!==drag.id);else Object.assign(find(drag.id),drag.original);drag=null;}selected=null;setTool("select");render();return;}
   if(["Delete","Backspace"].includes(event.key)){event.preventDefault();deleteSelected();return;}

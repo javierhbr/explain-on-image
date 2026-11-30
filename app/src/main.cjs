@@ -169,6 +169,27 @@ handle("image:save", async data => {
   lastSaved = file;
   return { name: path.basename(file), path: file };
 });
+// Project files (.eoi). The renderer packs and validates the content; main only picks the path and moves bytes.
+const PROJECT_MAX_BYTES = 400 * 1024 * 1024;
+handle("project:save", async (data, name) => {
+  if (!(data instanceof Uint8Array) || data.length < 12 || data.length > PROJECT_MAX_BYTES) throw Error("The project is too large to save (400 MB max).");
+  const suggested = String(typeof name === "string" ? name : "").replace(/\.(eoi|png|jpe?g)$/i, "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim().slice(0, 80) || `ExplainOnImage-${new Date().toISOString().slice(0, 10)}`;
+  const result = await dialog.showSaveDialog(mainWindow, { title: "Save project", defaultPath: suggested + ".eoi", filters: [{ name: "ExplainOnImage project", extensions: ["eoi"] }] });
+  if (result.canceled || !result.filePath) return null;
+  const file = /\.eoi$/i.test(result.filePath) ? result.filePath : result.filePath + ".eoi";
+  const temporary = path.join(path.dirname(file), "." + path.basename(file) + "." + randomUUID() + ".tmp");
+  try { await fs.writeFile(temporary, data, { flag: "wx", mode: 0o600 }); await fs.rename(temporary, file); }
+  catch (e) { await fs.unlink(temporary).catch(() => {}); throw e; }
+  return { name: path.basename(file) };
+});
+handle("project:open", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, { title: "Open project", filters: [{ name: "ExplainOnImage project", extensions: ["eoi"] }], properties: ["openFile"] });
+  if (result.canceled || !result.filePaths[0]) return null;
+  const file = result.filePaths[0];
+  const stat = await fs.stat(file);
+  if (!stat.isFile() || stat.size < 12 || stat.size > PROJECT_MAX_BYTES) throw Error("The project is empty or exceeds 400 MB.");
+  return { bytes: new Uint8Array(await fs.readFile(file)), name: path.basename(file) };
+});
 handle("saved:open", async () => { if (lastSaved) { const error = await shell.openPath(lastSaved); if (error) throw Error(error); } });
 handle("saved:reveal", () => { if (lastSaved) shell.showItemInFolder(lastSaved); });
 async function doctor() {

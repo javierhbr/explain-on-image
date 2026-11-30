@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld("desktop", Object.freeze({
   username: () => ipcRenderer.invoke("system:username"),
   openPrivacySettings: () => ipcRenderer.invoke("doctor:settings"),
   relaunch: () => ipcRenderer.invoke("doctor:relaunch"),
+  saveProject: (bytes, name) => ipcRenderer.invoke("project:save", bytes, name),
+  openProject: () => ipcRenderer.invoke("project:open"),
   overlayImage:() => ipcRenderer.invoke("overlay:image"),
   overlayFinish: rect => ipcRenderer.invoke("overlay:finish", rect),
   platform: process.platform
