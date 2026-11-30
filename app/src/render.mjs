@@ -1,4 +1,4 @@
-import { layout, annotationBounds, textFont } from "./core.mjs";
+import { layout, annotationBounds, textFont, textLines, textLineHeight } from "./core.mjs";
 import { outputFits } from "./image-policy.mjs";
 const makeCanvas=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c;};
 const isLight=hex=>{const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179;};
@@ -23,7 +23,7 @@ function drawAnnotation(ctx,a,pixelScale=1){
     const rgb=[1,3,5].map(i=>parseInt(a.color.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);const lum=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];ctx.fillStyle=lum>.179?"#101923":"#ffffff";
     ctx.font=`800 ${Math.round(a.size*.53)}px "Segoe UI", system-ui, sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(a.number),a.x,a.y+1);
   } else if(a.type==="text") {
-    const bg=a.background||"#101b2b";if(bg!=="none"){ctx.fillStyle=bg+"ee";rounded(ctx,a.x,a.y,a.w,a.h,6);ctx.fill();}ctx.fillStyle=a.color;ctx.font=textFont(a);ctx.textBaseline="middle";ctx.fillText(a.text,a.x+12,a.y+a.h/2,a.w-24);
+    const bg=a.background||"#101b2b";if(bg!=="none"){ctx.fillStyle=bg+"ee";rounded(ctx,a.x,a.y,a.w,a.h,6);ctx.fill();}ctx.fillStyle=a.color;ctx.font=textFont(a);ctx.textBaseline="middle";textLines(a).forEach((line,i)=>ctx.fillText(line,a.x+12,a.y+12+a.fontSize/2+i*textLineHeight(a),a.w-24));
   }
   ctx.restore();
 }

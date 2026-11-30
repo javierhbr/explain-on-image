@@ -58,7 +58,7 @@ test("hostile values are cleaned, not trusted", () => {
   const [arrow, text, number] = p.annotations;
   assert.match(arrow.id, /^[\w-]+$/); assert.notEqual(arrow.id, "<img onerror>");
   assert.equal(arrow.x, 0); assert.equal(arrow.y, 0); assert.equal(arrow.x2, 100000); assert.equal(arrow.width, 16); assert.equal(arrow.color, "#ff8a3d");
-  assert.equal(text.text.length, 100); assert.ok(!/[‮\u0000]/.test(text.text)); assert.equal(text.font, "system"); assert.equal(text.fontSize, 72); assert.equal(text.background, "#101b2b");
+  assert.equal(text.text.length, 300); assert.ok(!/[‮\u0000]/.test(text.text)); assert.equal(text.font, "system"); assert.equal(text.fontSize, 72); assert.equal(text.background, "#101b2b");
   assert.notEqual(number.id, "t"); assert.equal(number.number, 1); assert.equal(number.size, 10);
 });
 
@@ -66,4 +66,9 @@ test("canvas size and base image are required and bounded", () => {
   assert.throws(() => cleanProject({ ...doc, canvasSize: { width: 50000, height: 10 } }, new Set(["base"])), /canvas size/);
   assert.throws(() => cleanProject({ ...doc, canvasSize: { width: 6000, height: 6000 } }, new Set(["base"])), /canvas size/);
   assert.throws(() => cleanProject(doc, new Set(["L1"])), /no image/);
+});
+
+test("multi-line text keeps its line breaks", () => {
+  const p = cleanProject({ ...doc, annotations: [{ id: "m", type: "text", x: 0, y: 0, w: 10, h: 10, text: "Step 1\r\nStep 2\nStep\u00003", fontSize: 30 }] }, new Set(["base"]));
+  assert.equal(p.annotations[0].text, "Step 1\nStep 2\nStep3");
 });

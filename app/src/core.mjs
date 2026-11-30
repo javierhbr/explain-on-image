@@ -8,6 +8,13 @@ export const cleanTextBackground = v => v === "none" || /^#[\da-f]{6}$/i.test(v)
 // System fonts only: the app is offline and the CSP blocks remote fonts.
 export const FONTS = Object.freeze({ system: '"Segoe UI",system-ui,sans-serif', serif: 'Georgia,"Times New Roman",serif', mono: '"SF Mono",Menlo,Consolas,monospace', rounded: 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",sans-serif', hand: '"Marker Felt","Comic Sans MS",cursive' });
 export const textFont = (a) => `600 ${a.fontSize}px ${FONTS[a.font] || FONTS.system}`;
+// Multi-line text: one line per "\n". A single line keeps the original box height (fontSize + 24).
+export const MAX_TEXT = 300;
+export const textLineHeight = a => Math.round(a.fontSize * 1.25);
+export const textLines = a => String(a.text ?? "").split("\n");
+export const textBoxHeight = a => a.fontSize + 24 + (textLines(a).length - 1) * textLineHeight(a);
+// Strips control/bidi characters but keeps line breaks; caps the length.
+export const cleanText = v => Array.from(String(v ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")).slice(0, MAX_TEXT).join("");
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
 export function cleanPreferences(value = {}) {

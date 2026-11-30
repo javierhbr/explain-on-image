@@ -1,13 +1,13 @@
 // Project files (.eoi): a working canvas saved to continue later.
 // Layout: "EOIPROJ1" | u32 LE JSON length | JSON (UTF-8) | image bytes, back to back.
 // The JSON lists each image as {mime, offset, length} into the image section, so no base64 is needed.
-import { FONTS, clamp, cleanPreferences, cleanTextBackground } from "./core.mjs";
+import { FONTS, clamp, cleanPreferences, cleanTextBackground, cleanText } from "./core.mjs";
 import { LIMITS } from "./image-policy.mjs";
 
 const MAGIC = "EOIPROJ1";
 export const PROJECT_FORMAT = 1;
 export const PROJECT_MAX_BYTES = 400 * 1024 * 1024;
-const MAX_ANNOTATIONS = 1000, MAX_IMAGES = 32, MAX_TEXT = 100;
+const MAX_ANNOTATIONS = 1000, MAX_IMAGES = 32;
 
 export function packProject(doc, images) {
   const blobs = [], index = {};
@@ -51,7 +51,6 @@ const num = (v, min, max, fallback = min) => Number.isFinite(v) ? clamp(v, min, 
 const coord = v => num(v, -100000, 100000, 0);
 const size = v => num(v, 0, 100000, 0);
 const color = (v, fallback = "#ff8a3d") => isHex(v) ? v : fallback;
-const cleanText = v => Array.from(String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/g, "")).slice(0, MAX_TEXT).join("");
 const frame = a => ({ radius: num(a.radius, 0, 60, 0), shadow: a.shadow === true, border: a.border === true });
 
 // Rebuilds every value from scratch so nothing unexpected from the file reaches the editor.

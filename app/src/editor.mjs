@@ -1,4 +1,4 @@
-import { textFont,defaults,defaultStyle,SCALES,cleanSignature,clone,clamp,layout,imagePoint,normalRect,nextNumber,annotationBounds,hitAnnotation,moveAnnotation,History,cleanPreferences } from "./core.mjs";
+import { textFont,textLines,textLineHeight,textBoxHeight,cleanText,MAX_TEXT,defaults,defaultStyle,SCALES,cleanSignature,clone,clamp,layout,imagePoint,normalRect,nextNumber,annotationBounds,hitAnnotation,moveAnnotation,History,cleanPreferences } from "./core.mjs";
 import { CompositionRenderer,renderSelection } from "./render.mjs";
 import { FrameScheduler } from "./frame-scheduler.mjs";
 import { packProject, unpackProject, cleanProject, PROJECT_FORMAT, PROJECT_MAX_BYTES } from "./project.mjs";
@@ -199,8 +199,33 @@ async function pasteIntoCanvas(files=[]){
   if(files.length){for(const file of files)await loadImage({bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,name:file.name});}
   else await loadImage(await window.desktop.pasteImage());
 }
+// Copy/paste of annotations. The copy lives in memory; the clipboard carries a token (plus the text of a text
+// element, so it also pastes into other apps). Copying something else later replaces the token, so it wins.
+const ANNOTATION_MIME="application/x-explainonimage-annotation";
+let copied=null;
+const inField=()=>$("dialog[open]")||["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName);
+document.addEventListener("copy",event=>{
+  if(inField())return;const a=annotations.find(a=>a.id===selected&&a.type!=="image");if(!a||!event.clipboardData)return;
+  event.preventDefault();copied={token:crypto.randomUUID(),item:clone(a)};
+  event.clipboardData.setData(ANNOTATION_MIME,copied.token);if(a.type==="text")event.clipboardData.setData("text/plain",a.text);
+});
+function pasteAnnotation(){
+  const a=moveAnnotation(clone(copied.item),20,20);a.id=crypto.randomUUID();
+  const b=annotationBounds(a);if(b.x+b.w>canvasSize.width||b.y+b.h>canvasSize.height)moveAnnotation(a,-40,-40);
+  copied.item=clone(a);annotations.push(a);selected=a.id;setTool("select");commit();render();
+}
+function pasteText(raw){
+  const text=cleanText(raw).split("\n").map(l=>l.trimEnd()).join("\n").trim();if(!text)return false;
+  const a={id:crypto.randomUUID(),type:"text",x:canvasSize.width/2,y:canvasSize.height/2,text,fontSize:style.fontSize,font:style.font,color:style.color,width:style.width,background:style.textBackground};
+  fitText(a);a.x=clamp(a.x-a.w/2,0,Math.max(0,canvasSize.width-a.w));a.y=clamp(a.y-a.h/2,0,Math.max(0,canvasSize.height-a.h));
+  annotations.push(a);selected=a.id;setTool("select");commit();render();
+  if(raw.length>MAX_TEXT)toast(`Text shortened to ${MAX_TEXT} characters.`);return true;
+}
 document.addEventListener("paste",async event=>{
-  if(busy||$("dialog[open]")||["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName))return;
+  if(busy||inField())return;
+  const data=event.clipboardData,types=[...data?.types||[]],hasImage=types.includes("Files")||types.some(t=>t.startsWith("image/"));
+  if(image&&copied&&data?.getData(ANNOTATION_MIME)===copied.token){event.preventDefault();pasteAnnotation();return;}
+  if(image&&!hasImage&&data?.getData("text/plain")?.trim()){event.preventDefault();pasteText(data.getData("text/plain"));return;}
   event.preventDefault();busy=true;sync();
   try{await pasteIntoCanvas([...event.clipboardData?.files||[]]);}
   catch(e){toast("Could not paste the image: "+e.message,true);}
@@ -287,7 +312,7 @@ $("#migue").onclick=()=>{
 function applyColor(color){const a=annotations.find(a=>a.id===selected&&a.type!=="image");if(a)a.color=color;else style.color=color;commit();render();}
 for(const b of $$("[data-color]"))b.onclick=()=>applyColor(b.dataset.color);
 $("#color").onchange=e=>applyColor(e.target.value);
-function fitText(a){const ctx=canvas.getContext("2d");ctx.font=textFont(a);a.w=Math.min(canvasSize.width,Math.ceil(ctx.measureText(a.text).width+26));a.h=a.fontSize+24;a.x=clamp(a.x,0,Math.max(0,canvasSize.width-a.w));a.y=clamp(a.y,0,Math.max(0,canvasSize.height-a.h));}
+function fitText(a){const ctx=canvas.getContext("2d");ctx.font=textFont(a);a.w=Math.min(canvasSize.width,Math.ceil(Math.max(...textLines(a).map(l=>ctx.measureText(l).width))+26));a.h=textBoxHeight(a);a.x=clamp(a.x,0,Math.max(0,canvasSize.width-a.w));a.y=clamp(a.y,0,Math.max(0,canvasSize.height-a.h));}
 // Applies to the selected text, or to the next text when none is selected.
 function applyText(patch){const a=annotations.find(a=>a.id===selected&&a.type==="text");if(a){Object.assign(a,patch);fitText(a);}else style={...style,...patch};commit();render();}
 $("#font").onchange=e=>applyText({font:e.target.value});
@@ -299,15 +324,15 @@ function positionTextEditor(){
   if(textEditor.hidden||!image||!composition)return;
   const a=annotations.find(item=>item.id===textEditing)||{...style,x:textPoint.x,y:textPoint.y};
   const ctx=canvas.getContext("2d");ctx.font=textFont(a);
-  const w=Math.min(canvasSize.width,Math.max(Math.min(120,canvasSize.width),Math.ceil(ctx.measureText(textEditor.value||textEditor.placeholder).width+26)));
-  const h=a.fontSize+24,x=clamp(a.x,0,Math.max(0,canvasSize.width-w)),y=clamp(a.y,0,Math.max(0,canvasSize.height-h));
-  Object.assign(textEditor.style,{left:(composition.x+x)*zoom+"px",top:(composition.y+y)*zoom+"px",width:w*zoom+"px",height:h*zoom+"px",font:textFont({...a,fontSize:a.fontSize*zoom}),padding:"0 "+12*zoom+"px",borderRadius:6*zoom+"px"});
+  const w=Math.min(canvasSize.width,Math.max(Math.min(120,canvasSize.width),Math.ceil(Math.max(...textLines({text:textEditor.value||textEditor.placeholder}).map(l=>ctx.measureText(l).width))+26)));
+  const lh=textLineHeight(a),h=textBoxHeight({fontSize:a.fontSize,text:textEditor.value}),x=clamp(a.x,0,Math.max(0,canvasSize.width-w)),y=clamp(a.y,0,Math.max(0,canvasSize.height-h));
+  Object.assign(textEditor.style,{left:(composition.x+x)*zoom+"px",top:(composition.y+y)*zoom+"px",width:w*zoom+"px",height:h*zoom+"px",font:textFont({...a,fontSize:a.fontSize*zoom}),lineHeight:lh*zoom+"px",padding:(12+(a.fontSize-lh)/2)*zoom+"px "+12*zoom+"px 0",borderRadius:6*zoom+"px"});
   textEditor.style.color=a.color;
   const bg=a.background||a.textBackground||"#101b2b";textEditor.style.background=bg==="none"?"#ffffffcc":bg+"ee";
 }
 function finishTextEditor(save=true){
   if(textEditor.hidden)return;
-  const text=textEditor.value.trim(),existing=annotations.find(a=>a.id===textEditing),p=textPoint;
+  const text=cleanText(textEditor.value).split("\n").map(l=>l.trimEnd()).join("\n").trim(),existing=annotations.find(a=>a.id===textEditing),p=textPoint;
   textEditor.hidden=true;textEditing=null;textPoint=null;
   if(save&&text){
     if(existing&&existing.text!==text){existing.text=text;fitText(existing);commit();}
@@ -318,14 +343,14 @@ function finishTextEditor(save=true){
 function editText(a=null,p=null){
   finishTextEditor();
   textEditing=a?.id||null;textPoint=p||{x:a.x,y:a.y};
-  textEditor.value=a?.text||"";textEditor.placeholder="Type text · Enter to save";
+  textEditor.value=a?.text||"";textEditor.placeholder="Type text · Enter to save · Shift+Enter for a new line";
   textEditor.hidden=false;positionTextEditor();textEditor.focus();
   if(a)textEditor.select();
   requestPaint(true);
 }
 textEditor.addEventListener("input",positionTextEditor);
 textEditor.addEventListener("keydown",event=>{
-  if(event.key==="Enter"){event.preventDefault();finishTextEditor();interaction.focus();}
+  if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();finishTextEditor();interaction.focus();}
   else if(event.key==="Escape"){event.preventDefault();finishTextEditor(false);interaction.focus();}
   else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"){event.preventDefault();finishTextEditor();exportImage("save");}
 });
