@@ -3,7 +3,7 @@ import { CompositionRenderer,renderSelection } from "./render.mjs";
 import { FrameScheduler } from "./frame-scheduler.mjs";
 import { validateImageBlob, outputFits, LIMITS } from "./image-policy.mjs";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const icons={collapse:"m6 6 6 6-6 6 M12 6l6 6-6 6",capture:"M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M8 8h8v8H8z",image:"M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M3 16l6-6 5 5 3-3 4 4 M16 7h.01",paste:"M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 11h8 M8 15h5",copy:"M8 8h12v13H8z M16 8V3H3v13h5",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",cursor:"m5 3 14 10-7 1-3 7z",arrow:"M4 20 20 4 M9 4h11v11",rectangle:"M3 5h18v14H3z",text:"M4 4h16 M12 4v17 M8 21h8",lock:"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3",blur:"M4 5h2m4 0h2m4 0h2M6 10h2m4 0h2m4 0h2M4 15h2m4 0h2m4 0h2M6 20h2m4 0h2m4 0h2",undo:"M8 4 3 9l5 5 M3 9h11a6 6 0 0 1 0 12",redo:"m16 4 5 5-5 5 M21 9H10a6 6 0 0 0 0 12",sliders:"M4 7h16M4 17h16 M8 4v6 M16 14v6",spark:"m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z",fit:"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",trash:"M3 6h18 M8 6V3h8v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7",check:"m4 12 5 5L20 6"};
+const icons={collapse:"m6 6 6 6-6 6 M12 6l6 6-6 6",capture:"M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M8 8h8v8H8z",image:"M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M3 16l6-6 5 5 3-3 4 4 M16 7h.01",paste:"M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 11h8 M8 15h5",copy:"M8 8h12v13H8z M16 8V3H3v13h5",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",cursor:"m5 3 14 10-7 1-3 7z",arrow:"M4 20 20 4 M9 4h11v11",rectangle:"M3 5h18v14H3z",text:"M4 4h16 M12 4v17 M8 21h8",lock:"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3",blur:"M4 5h2m4 0h2m4 0h2M6 10h2m4 0h2m4 0h2M4 15h2m4 0h2m4 0h2M6 20h2m4 0h2m4 0h2",undo:"M8 4 3 9l5 5 M3 9h11a6 6 0 0 1 0 12",redo:"m16 4 5 5-5 5 M21 9H10a6 6 0 0 0 0 12",sliders:"M4 7h16M4 17h16 M8 4v6 M16 14v6",spark:"m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z",fit:"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",trash:"M3 6h18 M8 6V3h8v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7",check:"m4 12 5 5L20 6",canvas:"M2 8V4 M22 8V4 M22 6H2 M6 15v-3 M10 15v-3 M14 15v-3 M18 15v-3 M4 12h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"};
 for(const i of $$("[data-icon]"))i.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i.dataset.icon]||icons.rectangle}"/></svg>`;
 const canvas=$("#composition"),interaction=$("#interaction"),stage=$("#stage"),viewport=$("#viewport"),textEditor=$("#canvas-text-editor");
 let image=null,annotations=[],finish={...defaults},style={...defaultStyle},history=new History({annotations,finish,style});
@@ -35,7 +35,7 @@ function sync(){
   $("#migue").classList.toggle("active",!!migueActive());$("#migue small").textContent=migueActive()?"Applied · Click to undo":"Orange. Blue. So you.";
   for(const key of ["margin","radius"]){$("#"+key).value=finish[key];$("#"+key+"-value").textContent=finish[key]+" px";}
   $("#shadow").checked=finish.shadow;$("#signature").checked=finish.signature;if(document.activeElement!==$("#signature-text"))$("#signature-text").value=finish.signatureText;
-  for(const [key,id] of [["width","#canvas-width"],["height","#canvas-height"]]){const el=$(id);el.disabled=!image;if(document.activeElement!==el)el.value=canvasSize?canvasSize[key]:"";}
+  $("#canvas-size").disabled=!image||busy;
   $("#ratio-auto").classList.toggle("active",finish.ratio==="auto");$("#ratio-wide").classList.toggle("active",finish.ratio==="wide");
   const a=annotations.find(a=>a.id===selected),color=a?.color||(tool==="redact"?"#111827":style.color);
   $("#color").value=color;$("#stroke").value=String(a?.width||style.width);
@@ -193,15 +193,22 @@ $("#background-color").oninput=e=>changeFinish({background:"custom",backgroundCo
 $("#scale").onchange=e=>{if(!changeFinish({scale:Number(e.target.value)}))e.target.value=String(finish.scale);};
 // Grows or crops from the top-left; the first image stays at (0,0) and added images keep their positions.
 function resizeCanvas(width,height){
-  if(!image)return;
+  if(!image)return false;
   const w=Math.round(width),h=Math.round(height);
-  const fail=message=>{toast(message,true);sync();};
+  const fail=message=>{toast(message,true);sync();return false;};
   if(!(w>=1&&h>=1))return fail("Canvas width and height must be at least 1 px.");
   if(Math.max(w,h)>LIMITS.maxInputSide||w*h>LIMITS.maxInputPixels)return fail("The canvas is limited to 12,000 px per side and 28 megapixels.");
   const l=layout(w,h,finish);if(!outputFits(l.outputWidth,l.outputHeight,finish.scale))return fail("This canvas exceeds the export limit with the current format and size.");
-  canvasSize={width:w,height:h};renderer.setSize(canvasSize);commit();render();
+  canvasSize={width:w,height:h};renderer.setSize(canvasSize);commit();render();return true;
 }
-$("#canvas-width").onchange=e=>resizeCanvas(Number(e.target.value),canvasSize?.height);$("#canvas-height").onchange=e=>resizeCanvas(canvasSize?.width,Number(e.target.value));
+const canvasDialog=$("#canvas-dialog"),canvasInputs=[$("#canvas-width"),$("#canvas-height")];
+// Highlights the preset that matches the typed size, so presets and custom values stay in step.
+function markPreset(){for(const b of $$("[data-size]"))b.classList.toggle("active",b.dataset.size===canvasInputs.map(i=>i.value).join("x"));}
+$("#canvas-size").onclick=()=>{if(!image||busy)return;finishDrag();canvasInputs[0].value=canvasSize.width;canvasInputs[1].value=canvasSize.height;markPreset();canvasDialog.showModal();};
+for(const b of $$("[data-size]"))b.onclick=()=>{[canvasInputs[0].value,canvasInputs[1].value]=b.dataset.size.split("x");markPreset();};
+for(const i of canvasInputs)i.oninput=markPreset;
+$("#canvas-cancel").onclick=()=>canvasDialog.close();
+$("#canvas-form").onsubmit=e=>{e.preventDefault();if(resizeCanvas(Number(canvasInputs[0].value),Number(canvasInputs[1].value)))canvasDialog.close();};
 $("#ratio-auto").onclick=()=>changeFinish({ratio:"auto"});$("#ratio-wide").onclick=()=>changeFinish({ratio:"wide"});
 const migue={margin:64,radius:16,shadow:true,background:"dark"};
 let migueBackup=null;
