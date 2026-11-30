@@ -4,9 +4,9 @@ const makeCanvas=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.he
 const isLight=hex=>{const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179;};
 function rounded(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(r,w/2,h/2));}
 // Draws one image with its own corners, shadow and border (per-image style).
-function drawFramed(ctx,img,r){
+function drawFramed(ctx,img,r,pixelScale=1){
   const radius=Math.max(0,Math.min(r.radius||0,r.w/2,r.h/2));
-  if(r.shadow){ctx.save();ctx.shadowColor="#00000059";ctx.shadowBlur=24;ctx.shadowOffsetY=8;ctx.fillStyle="#ffffff";rounded(ctx,r.x,r.y,r.w,r.h,radius);ctx.fill();ctx.restore();}
+  if(r.shadow){ctx.save();ctx.shadowColor="#00000059";ctx.shadowBlur=24*pixelScale;ctx.shadowOffsetY=8*pixelScale;ctx.fillStyle="#ffffff";rounded(ctx,r.x,r.y,r.w,r.h,radius);ctx.fill();ctx.restore();}
   ctx.save();rounded(ctx,r.x,r.y,r.w,r.h,radius);ctx.clip();ctx.drawImage(img,r.x,r.y,r.w,r.h);ctx.restore();
   if(r.border&&r.w>2&&r.h>2){ctx.save();ctx.strokeStyle="#c9ced6";ctx.lineWidth=2;rounded(ctx,r.x+1,r.y+1,r.w-2,r.h-2,Math.max(0,radius-1));ctx.stroke();ctx.restore();}
 }
@@ -77,11 +77,33 @@ export class CompositionRenderer {
   dispose() {
     this.clearBlurCache();release(this.redacted);this.redacted=null;this.redactionKey=null;this.image=null;
   }
+  // Layout of the first image and whether it differs from "natural size at (0,0) on an equal canvas".
+  baseLayout() {
+    const {width,height}=this.canvasSize(),natural=imageSize(this.image),base=this.base||{x:0,y:0,w:natural.width,h:natural.height};
+    const extended=width!==natural.width||height!==natural.height||base.x!==0||base.y!==0||base.w!==natural.width||base.h!==natural.height||!!(base.radius||base.shadow||base.border);
+    return {width,height,base,extended};
+  }
+  // Paints the canvas content below annotations: fill, first image and added images in stacking order, redactions.
+  paintImages(ctx,annotations,pixelScale=1) {
+    const {width,height,base,extended}=this.baseLayout(),imageLayers=annotations.filter(a=>a.type==="image");
+    if(extended){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);}
+    const drawBase=()=>extended?drawFramed(ctx,this.image,base,pixelScale):ctx.drawImage(this.image,0,0);
+    const z=Math.min(base.z||0,imageLayers.length);
+    imageLayers.forEach((layer,i)=>{
+      if(i===z)drawBase();
+      const bitmap=this.layers.get(layer.id);
+      if(bitmap)drawFramed(ctx,bitmap,layer,pixelScale);
+    });
+    if(z===imageLayers.length)drawBase();
+    paintRedactions(ctx,annotations.filter(a=>a.type==="redact"));
+  }
+  releaseSource() { if(this.redacted||this.redactionKey){this.clearBlurCache();release(this.redacted);this.redacted=null;this.redactionKey=null;} }
+  // Flattened copy of the canvas content. Only blur needs it: a blur must sample added images, and must never
+  // see what a redaction hides. Without blurs, draw() paints the images directly and no copy is kept.
   source(annotations) {
     const redactions=annotations.filter(a=>a.type==="redact");
     const imageLayers=annotations.filter(a=>a.type==="image");
-    const {width,height}=this.canvasSize(),natural=imageSize(this.image),base=this.base||{x:0,y:0,w:natural.width,h:natural.height};
-    const extended=width!==natural.width||height!==natural.height||base.x!==0||base.y!==0||base.w!==natural.width||base.h!==natural.height||!!(base.radius||base.shadow||base.border);
+    const {width,height,base,extended}=this.baseLayout();
     const key=JSON.stringify([
       [width,height,base.x,base.y,base.w,base.h,base.z||0,...frameKey(base)],
       redactions.map(a=>[a.x,a.y,a.w,a.h,a.color]),
@@ -96,17 +118,8 @@ export class CompositionRenderer {
         resize(this.redacted,width,height);
         const ctx=this.redacted.getContext("2d");
         ctx.clearRect(0,0,width,height);
-        if(extended){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);}
-        const drawBase=()=>extended?drawFramed(ctx,this.image,base):ctx.drawImage(this.image,0,0);
-        const z=Math.min(base.z||0,imageLayers.length);
-        imageLayers.forEach((layer,i)=>{
-          if(i===z)drawBase();
-          const bitmap=this.layers.get(layer.id);
-          if(bitmap)drawFramed(ctx,bitmap,layer);
-        });
-        if(z===imageLayers.length)drawBase();
-        // No filter or resampling may see pixels underneath these masks.
-        paintRedactions(ctx,redactions);this.stats.sourceBuilds++;
+        // No filter or resampling may see pixels underneath the redactions painted here.
+        this.paintImages(ctx,annotations);this.stats.sourceBuilds++;
       }
     }
     return this.redacted||this.image;
@@ -134,8 +147,9 @@ export class CompositionRenderer {
     return tile;
   }
   draw(ctx,annotations,finish,l,pixelScale=1) {
-    const source=this.source(annotations);
-    const budget=Math.max(1,Math.floor(MAX_BLUR_CACHE_PIXELS/Math.max(1,annotations.filter(a=>a.type==="blur"&&a.w>0&&a.h>0).length)));
+    const blurs=annotations.filter(a=>a.type==="blur"&&a.w>0&&a.h>0).length;
+    const source=blurs?this.source(annotations):(this.releaseSource(),null);
+    const budget=Math.max(1,Math.floor(MAX_BLUR_CACHE_PIXELS/Math.max(1,blurs)));
     if(budget!==this.blurBudget){this.clearBlurCache();this.blurBudget=budget;}
     if(finish.background==="gradient"){
       const g=ctx.createLinearGradient(0,0,l.width,l.height);
@@ -148,8 +162,8 @@ export class CompositionRenderer {
       ctx.fillStyle="#101b2b";rounded(ctx,l.x,l.y,l.imageWidth,l.imageHeight,finish.radius);ctx.fill();ctx.restore();
     }
     ctx.save();rounded(ctx,l.x,l.y,l.imageWidth,l.imageHeight,finish.radius);ctx.clip();ctx.translate(l.x,l.y);
-    ctx.drawImage(source,0,0);
-    for(const a of annotations)if(a.type==="blur"){
+    if(source)ctx.drawImage(source,0,0);else this.paintImages(ctx,annotations,pixelScale);
+    if(source)for(const a of annotations)if(a.type==="blur"){
       const tile=this.blurTile(source,a);
       if(tile){
         ctx.save();ctx.beginPath();ctx.rect(a.x,a.y,a.w,a.h);ctx.clip();

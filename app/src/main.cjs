@@ -14,6 +14,20 @@ const prefPath = () => path.join(app.getPath("userData"), "preferences.json");
 function configureWindow(win) {
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", e => e.preventDefault());
+  win.webContents.on("context-menu", (_event, params) => {
+    if (!params.isEditable) return;
+    const can = params.editFlags;
+    Menu.buildFromTemplate([
+      { label: "Undo", role: "undo", enabled: can.canUndo },
+      { label: "Redo", role: "redo", enabled: can.canRedo },
+      { type: "separator" },
+      { label: "Cut", role: "cut", enabled: can.canCut },
+      { label: "Copy", role: "copy", enabled: can.canCopy },
+      { label: "Paste", role: "paste", enabled: can.canPaste },
+      { type: "separator" },
+      { label: "Select All", role: "selectAll", enabled: can.canSelectAll }
+    ]).popup({ window: win });
+  });
 }
 function fail(message) { return { error: message }; }
 async function readImage(file) {
@@ -67,6 +81,15 @@ app.whenReady().then(() => {
       { label: "Show All", role: "unhide" },
       { type: "separator" },
       { label: "Quit ExplainOnImage", role: "quit" }
+    ] },
+    { label: "Edit", submenu: [
+      { label: "Undo", role: "undo" },
+      { label: "Redo", role: "redo" },
+      { type: "separator" },
+      { label: "Cut", role: "cut" },
+      { label: "Copy", role: "copy" },
+      { label: "Paste", role: "paste" },
+      { label: "Select All", role: "selectAll" }
     ] },
     { label: "Window", submenu: [
       { label: "Minimize", role: "minimize" },

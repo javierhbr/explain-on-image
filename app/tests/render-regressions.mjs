@@ -90,11 +90,13 @@ try {
       const finish={margin:0,radius:0,shadow:false,background:"none",ratio:"auto",signature:false,scale:1};
       const {canvas,layout}=renderer.renderNative([],finish);const ctx=canvas.getContext("2d");
       const px=(x,y)=>[...ctx.getImageData(x,y,1,1).data];
-      const out={width:canvas.width,height:canvas.height,base:px(50,25),right:px(250,25),below:px(50,150),layout:[layout.imageWidth,layout.imageHeight]};
+      const out={width:canvas.width,height:canvas.height,base:px(50,25),right:px(250,25),below:px(50,150),layout:[layout.imageWidth,layout.imageHeight],offscreenPixels:renderer.diagnostics().redactedPixels};
       renderer.dispose();image.close();c.width=c.height=canvas.width=canvas.height=1;return out;
     });
     assert.deepEqual([result.width,result.height],[300,200]);assert.deepEqual(result.layout,[300,200]);
     assert.deepEqual(result.base,[255,0,0,255]);assert.deepEqual(result.right,[255,255,255,255]);assert.deepEqual(result.below,[255,255,255,255]);
+    // Without a blur, images are painted directly: no full-size offscreen copy is built.
+    assert.equal(result.offscreenPixels,0);
     return result;
   });
   await check("native export surfaces are released after asynchronous PNG encoding",async()=>{

@@ -56,7 +56,9 @@ function sync(){
 function requestPaint(preview=false){previewDirty ||= preview;frame.request();}
 function computeZoom(){
   if(!composition)return;
-  if(fitMode)zoom=Math.min(1,(viewport.clientWidth-80)/composition.width,(viewport.clientHeight-80)/composition.height);
+  // Fit inside the viewport's padding (+2 px for sub-pixel rounding). If the fitted stage overflowed, a scrollbar
+  // would appear, shrink the viewport, refit smaller, remove the scrollbar and refit again: an endless shake.
+  if(fitMode){const cs=getComputedStyle(viewport),gapX=Math.max(80,parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+2),gapY=Math.max(80,parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+2);zoom=Math.min(1,(viewport.clientWidth-gapX)/composition.width,(viewport.clientHeight-gapY)/composition.height);}
   zoom=clamp(zoom,.03,4);
   const width=composition.width*zoom+"px",height=composition.height*zoom+"px";
   if(stage.style.width!==width)stage.style.width=width;
