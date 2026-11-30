@@ -29,7 +29,10 @@ function toast(message,error=false){clearTimeout(toastTimer);const el=$("#toast"
 function valid(result){if(result?.error){toast(result.error,true);return false;}return !!result;}
 function sync(){
   $("#undo").disabled=!history.canUndo;$("#redo").disabled=!history.canRedo;
-  $("#save").disabled=!image||busy;$("#copy").disabled=!image||busy;$("#delete").disabled=!selected;for(const b of $$("[data-arrange]"))b.disabled=!canArrange(b.dataset.arrange);
+  $("#save").disabled=!image||busy;$("#copy").disabled=!image||busy;$("#delete").disabled=!selected;
+  const picked=find(selected),isImage=picked?.type==="image";$("#image-style").hidden=!isImage;
+  if(isImage){$("#image-radius").value=picked.radius||0;$("#image-radius-value").textContent=(picked.radius||0)+" px";$("#image-shadow").checked=!!picked.shadow;$("#image-border").checked=!!picked.border;}
+ for(const b of $$("[data-arrange]"))b.disabled=!canArrange(b.dataset.arrange);
   $("#count").textContent=`${annotations.length} ${annotations.length===1?"annotation":"annotations"}`;
   for(const button of $$("[data-tool]")){button.classList.toggle("active",button.dataset.tool===tool);button.setAttribute("aria-pressed",button.dataset.tool===tool);}
   for(const button of $$("[data-background]")){button.classList.toggle("active",button.dataset.background===finish.background);button.setAttribute("aria-pressed",button.dataset.background===finish.background);}
@@ -128,7 +131,7 @@ async function addImageLayer(bitmap,position){
   const count=annotations.filter(a=>a.type==="image").length;
   const x=position?position.x-w/2:(canvasSize.width-w)/2+count*24;
   const y=position?position.y-h/2:(canvasSize.height-h)/2+count*24;
-  const layer={id:crypto.randomUUID(),type:"image",x:clamp(x,0,canvasSize.width-w),y:clamp(y,0,canvasSize.height-h),w,h};
+  const layer={id:crypto.randomUUID(),type:"image",x:clamp(x,0,canvasSize.width-w),y:clamp(y,0,canvasSize.height-h),w,h,radius:8,shadow:true,border:false};
   imageLayers.set(layer.id,bitmap);annotations.push(layer);selected=layer.id;tool="select";commit();render();
 }
 export async function loadImage(result,{asNewTab=false,position=null,fromFile=false}={}){
@@ -140,7 +143,7 @@ export async function loadImage(result,{asNewTab=false,position=null,fromFile=fa
   }catch(e){toast(e.message||"Could not open the image.",true);return;}
   finishDrag();
   if(image&&!asNewTab){await addImageLayer(next,position);return;}
-  saveTab();const tab={id:crypto.randomUUID(),name:result.name||"Untitled image",image:next,canvasSize:{width:next.width,height:next.height},base:{id:"base",type:"image",x:0,y:0,w:next.width,h:next.height,z:0},annotations:[],imageLayers:new Map(),history:null,selected:null,zoom:1,fitMode:true,composition:null,migueBackup:null};
+  saveTab();const tab={id:crypto.randomUUID(),name:result.name||"Untitled image",image:next,canvasSize:{width:next.width,height:next.height},base:{id:"base",type:"image",x:0,y:0,w:next.width,h:next.height,z:0,radius:0,shadow:false,border:false},annotations:[],imageLayers:new Map(),history:null,selected:null,zoom:1,fitMode:true,composition:null,migueBackup:null};
   tabs.push(tab);loadTab(tab);tool="select";
   history=new History(state());savedState=fromFile?stateKey():null;showDocument();
 }
@@ -203,6 +206,10 @@ function arrange(op){
   commit();render();
 }
 for(const b of $$("[data-arrange]"))b.onclick=()=>arrange(b.dataset.arrange);
+// Per-image style: applies only to the selected image.
+function styleImage(patch,record=true){const a=find(selected);if(a?.type!=="image")return;Object.assign(a,patch);render();if(record)commit();else sync();}
+$("#image-radius").oninput=e=>styleImage({radius:Number(e.target.value)},false);$("#image-radius").onchange=()=>commit();
+$("#image-shadow").onchange=e=>styleImage({shadow:e.target.checked});$("#image-border").onchange=e=>styleImage({border:e.target.checked});
 $("#undo").onclick=undo;$("#redo").onclick=redo;$("#delete").onclick=deleteSelected;
 $("#zoom-in").onclick=()=>setZoom(zoom*1.25);$("#zoom-out").onclick=()=>setZoom(zoom/1.25);$("#zoom-value").onclick=()=>setZoom(1);$("#fit").onclick=()=>{fitMode=true;computeZoom();drawSelection();};
 new ResizeObserver(()=>{computeZoom();drawSelection();}).observe(viewport);

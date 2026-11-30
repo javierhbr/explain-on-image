@@ -3,6 +3,14 @@ import { outputFits } from "./image-policy.mjs";
 const makeCanvas=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c;};
 const isLight=hex=>{const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179;};
 function rounded(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(r,w/2,h/2));}
+// Draws one image with its own corners, shadow and border (per-image style).
+function drawFramed(ctx,img,r){
+  const radius=Math.max(0,Math.min(r.radius||0,r.w/2,r.h/2));
+  if(r.shadow){ctx.save();ctx.shadowColor="#00000059";ctx.shadowBlur=24;ctx.shadowOffsetY=8;ctx.fillStyle="#ffffff";rounded(ctx,r.x,r.y,r.w,r.h,radius);ctx.fill();ctx.restore();}
+  ctx.save();rounded(ctx,r.x,r.y,r.w,r.h,radius);ctx.clip();ctx.drawImage(img,r.x,r.y,r.w,r.h);ctx.restore();
+  if(r.border&&r.w>2&&r.h>2){ctx.save();ctx.strokeStyle="#c9ced6";ctx.lineWidth=2;rounded(ctx,r.x+1,r.y+1,r.w-2,r.h-2,Math.max(0,radius-1));ctx.stroke();ctx.restore();}
+}
+const frameKey=a=>[a.radius||0,!!a.shadow,!!a.border];
 function drawAnnotation(ctx,a,pixelScale=1){
   ctx.save();ctx.strokeStyle=a.color;ctx.fillStyle=a.color;ctx.lineWidth=a.width||5;ctx.lineJoin="round";ctx.lineCap="round";
   if(a.type==="arrow"){
@@ -57,7 +65,7 @@ export class CompositionRenderer {
   // Where the first image sits on the canvas; defaults to its natural size at (0,0).
   setBase(rect) {
     // z = how many added images are drawn below the first image.
-    const next=rect?{x:rect.x,y:rect.y,w:rect.w,h:rect.h,z:rect.z||0}:null;
+    const next=rect?{x:rect.x,y:rect.y,w:rect.w,h:rect.h,z:rect.z||0,radius:rect.radius||0,shadow:!!rect.shadow,border:!!rect.border}:null;
     if(JSON.stringify(next)===JSON.stringify(this.base))return;
     this.base=next;this.redactionKey=null;this.clearBlurCache();
   }
@@ -73,11 +81,11 @@ export class CompositionRenderer {
     const redactions=annotations.filter(a=>a.type==="redact");
     const imageLayers=annotations.filter(a=>a.type==="image");
     const {width,height}=this.canvasSize(),natural=imageSize(this.image),base=this.base||{x:0,y:0,w:natural.width,h:natural.height};
-    const extended=width!==natural.width||height!==natural.height||base.x!==0||base.y!==0||base.w!==natural.width||base.h!==natural.height;
+    const extended=width!==natural.width||height!==natural.height||base.x!==0||base.y!==0||base.w!==natural.width||base.h!==natural.height||!!(base.radius||base.shadow||base.border);
     const key=JSON.stringify([
-      [width,height,base.x,base.y,base.w,base.h,base.z||0],
+      [width,height,base.x,base.y,base.w,base.h,base.z||0,...frameKey(base)],
       redactions.map(a=>[a.x,a.y,a.w,a.h,a.color]),
-      imageLayers.map(a=>[a.id,a.x,a.y,a.w,a.h])
+      imageLayers.map(a=>[a.id,a.x,a.y,a.w,a.h,...frameKey(a)])
     ]);
     if(key!==this.redactionKey) {
       this.clearBlurCache();
@@ -89,12 +97,12 @@ export class CompositionRenderer {
         const ctx=this.redacted.getContext("2d");
         ctx.clearRect(0,0,width,height);
         if(extended){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);}
-        const drawBase=()=>extended?ctx.drawImage(this.image,base.x,base.y,base.w,base.h):ctx.drawImage(this.image,0,0);
+        const drawBase=()=>extended?drawFramed(ctx,this.image,base):ctx.drawImage(this.image,0,0);
         const z=Math.min(base.z||0,imageLayers.length);
         imageLayers.forEach((layer,i)=>{
           if(i===z)drawBase();
           const bitmap=this.layers.get(layer.id);
-          if(bitmap)ctx.drawImage(bitmap,layer.x,layer.y,layer.w,layer.h);
+          if(bitmap)drawFramed(ctx,bitmap,layer);
         });
         if(z===imageLayers.length)drawBase();
         // No filter or resampling may see pixels underneath these masks.
