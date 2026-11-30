@@ -46,7 +46,7 @@ function sync(){
   $("#ratio-auto").classList.toggle("active",finish.ratio==="auto");$("#ratio-wide").classList.toggle("active",finish.ratio==="wide");
   const a=find(selected),color=a?.color||(tool==="redact"?"#111827":style.color);
   $("#color").value=color;$("#stroke").value=String(a?.width||style.width);
-  const t=a?.type==="text"?a:style;$("#font").value=t.font||"system";$("#font-size").value=String(t.fontSize);
+  const t=a?.type==="text"?a:style;$("#font").value=t.font||"system";$("#font-size").value=String(a?.type==="number"?nearestFontSize(a.size/NUMBER_SCALE):t.fontSize);
   const tb=(a?.type==="text"?a.background:style.textBackground)||"#101b2b";for(const b of $$("[data-text-bg]"))b.classList.toggle("active",b.dataset.textBg===tb);$(".text-bg-custom").classList.toggle("active",tb!=="none"&&!$$("[data-text-bg]").some(b=>b.dataset.textBg===tb));if(tb!=="none")$("#text-bg-color").value=tb;
   for(const b of $$("[data-color]"))b.classList.toggle("active",b.dataset.color===color);
   $("#edit-text").hidden=a?.type!=="text";
@@ -293,7 +293,7 @@ function applyText(patch){const a=annotations.find(a=>a.id===selected&&a.type===
 $("#font").onchange=e=>applyText({font:e.target.value});
 // Text box background: style.textBackground for new text, "background" on the selected text.
 function applyTextBackground(value){const a=annotations.find(a=>a.id===selected&&a.type==="text");if(a)a.background=value;style={...style,textBackground:value};commit();render();}
-for(const b of $$("[data-text-bg]"))b.onclick=()=>applyTextBackground(b.dataset.textBg);$("#text-bg-color").onchange=e=>applyTextBackground(e.target.value);$("#font-size").onchange=e=>applyText({fontSize:Number(e.target.value)});
+for(const b of $$("[data-text-bg]"))b.onclick=()=>applyTextBackground(b.dataset.textBg);$("#text-bg-color").onchange=e=>applyTextBackground(e.target.value);$("#font-size").onchange=e=>applyFontSize(Number(e.target.value));
 $("#stroke").onchange=e=>{const width=Number(e.target.value),a=annotations.find(a=>a.id===selected&&a.type!=="image");if(a)a.width=width;style.width=width;commit();render();};
 function positionTextEditor(){
   if(textEditor.hidden||!image||!composition)return;
@@ -358,8 +358,14 @@ function grab(p){
   return t.handle?{kind:"resize",id:t.a.id,start:p,original:clone(t.a),handle:t.handle}:{kind:"move",id:t.a.id,start:p,original:clone(t.a)};
 }
 function toolCursor(){return tool==="select"?"default":tool==="text"?"text":"crosshair";}
+// A number's circle scales with the font size (30 px font → 51 px circle, the original default).
+const NUMBER_SCALE=1.7;
+function nearestFontSize(fs){const options=[...$("#font-size").options].map(o=>Number(o.value));return options.reduce((best,v)=>Math.abs(v-fs)<Math.abs(best-fs)?v:best);}
+function sizeNumber(a,fontSize){a.size=Math.min(Math.round(fontSize*NUMBER_SCALE),canvasSize.width,canvasSize.height);a.x=clamp(a.x,a.size/2,canvasSize.width-a.size/2);a.y=clamp(a.y,a.size/2,canvasSize.height-a.size/2);}
+// Font size: resizes the selected number, or the selected text, or sets it for the next text/number.
+function applyFontSize(fontSize){const a=annotations.find(a=>a.id===selected&&a.type==="number");if(!a)return applyText({fontSize});sizeNumber(a,fontSize);style={...style,fontSize};commit();render();}
 function placeNumber(p){
-  const size=Math.min(Math.max(44,defaultStyle.fontSize*1.7),canvasSize.width,canvasSize.height);
+  const size=Math.min(Math.round(style.fontSize*NUMBER_SCALE),canvasSize.width,canvasSize.height);
   const a={id:crypto.randomUUID(),type:"number",x:clamp(p.x,size/2,canvasSize.width-size/2),y:clamp(p.y,size/2,canvasSize.height-size/2),size,number:nextNumber(annotations),color:style.color};annotations.push(a);selected=a.id;commit();render();
 }
 // A click (no movement) on an annotation with Text or Number: edit the text, add text, or place a number inside a box.
