@@ -59,6 +59,8 @@ function completeCapture(result) {
   done?.(result);
 }
 app.whenReady().then(() => {
+  // The window icon is ignored on macOS; when run from source the Dock would show Electron's icon.
+  if (process.platform === "darwin") app.dock?.setIcon(path.join(__dirname, "../assets/app-icon.png"));
   Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([
     { label: "ExplainOnImage", submenu: [
       { label: "Hide ExplainOnImage", role: "hide" },
@@ -75,6 +77,12 @@ app.whenReady().then(() => {
   mainWindow = new BrowserWindow({ width: 1460, height: 940, minWidth: 1000, minHeight: 680, title: "ExplainOnImage", backgroundColor: "#f4f3ef", icon: path.join(__dirname, "../assets/app-icon.png"), webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   configureWindow(mainWindow);
   mainWindow.loadFile(path.join(__dirname, "index.html"));
+  // The page cancels unload only when a tab has work that was never saved or copied.
+  mainWindow.webContents.on("will-prevent-unload", event => {
+    if (testMode) { event.preventDefault(); return; }
+    const choice = dialog.showMessageBoxSync(mainWindow, { type: "warning", buttons: ["Quit without saving", "Cancel"], defaultId: 1, cancelId: 1, message: "You have unsaved work.", detail: "Images that were not saved or copied will be lost." });
+    if (choice === 0) event.preventDefault();
+  });
   mainWindow.on("closed", () => { if (pendingCapture) completeCapture(null); mainWindow = null; });
   app.on("activate", restore);
 });

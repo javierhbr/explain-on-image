@@ -7,7 +7,7 @@ const icons={collapse:"m6 6 6 6-6 6 M12 6l6 6-6 6",capture:"M8 3H4a1 1 0 0 0-1 1
 for(const i of $$("[data-icon]"))i.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i.dataset.icon]||icons.rectangle}"/></svg>`;
 const canvas=$("#composition"),interaction=$("#interaction"),stage=$("#stage"),viewport=$("#viewport"),textEditor=$("#canvas-text-editor");
 let image=null,annotations=[],finish={...defaults},style={...defaultStyle},history=new History({annotations,finish,style});
-let imageLayers=new Map();
+let imageLayers=new Map(),canvasSize=null,savedState=null,leaving=false;
 let tool="select",selected=null,drag=null,zoom=1,fitMode=true,composition=null,prefsTimer,toastTimer,textPoint=null,textEditing=null,busy=false;
 const renderer=new CompositionRenderer();
 // Open documents. The module variables above hold the live state of the active tab; saveTab/loadTab swap them.
@@ -15,8 +15,12 @@ let tabs=[],active=null;const MAX_TABS=8;
 let previewDirty=false;
 const frame=new FrameScheduler(paintPreview);
 const hints={select:"Drag to move images and annotations · Use the corners to resize · Delete to remove",number:"Click to place the next number.",arrow:"Drag from the start to the tip of the arrow.",rectangle:"Drag to frame an element.",text:"Click to write · Double-click a text to edit it.",redact:"Cover the whole value with an opaque rectangle. It is flattened on export.",blur:"Visual effect. To protect sensitive data, use “Redact”."};
-// Undo covers the active tab's annotations; finish and style are shared by all tabs.
-function state(){return {annotations};}
+// Undo covers the active tab's annotations and canvas, plus the Finish panel (finish and style are shared by all tabs).
+function state(){return {annotations,canvasSize,finish,style};}
+// A tab is unsaved until it is saved or copied; files opened from disk start clean.
+const stateKey=()=>JSON.stringify({annotations,canvasSize});
+function hasUnsavedWork(){saveTab();return tabs.some(t=>t.savedState!==JSON.stringify({annotations:t.annotations,canvasSize:t.canvasSize}));}
+function restore(s){annotations=s.annotations;if(s.canvasSize)canvasSize=s.canvasSize;if(s.finish)finish=s.finish;if(s.style)style=s.style;renderer.setSize(canvasSize);selected=null;drag=null;persist();sync();render();}
 function persist(){clearTimeout(prefsTimer);prefsTimer=setTimeout(()=>window.desktop.savePreferences({finish,style}).then(r=>{if(r?.error)toast("Could not save preferences.",true);}),180);}
 function commit(){history.push(state());persist();sync();}
 function toast(message,error=false){clearTimeout(toastTimer);const el=$("#toast");el.textContent=message;el.classList.toggle("error",error);el.hidden=false;toastTimer=setTimeout(()=>el.hidden=true,error?6500:3200);}
@@ -31,6 +35,7 @@ function sync(){
   $("#migue").classList.toggle("active",!!migueActive());$("#migue small").textContent=migueActive()?"Applied · Click to undo":"Orange. Blue. So you.";
   for(const key of ["margin","radius"]){$("#"+key).value=finish[key];$("#"+key+"-value").textContent=finish[key]+" px";}
   $("#shadow").checked=finish.shadow;$("#signature").checked=finish.signature;if(document.activeElement!==$("#signature-text"))$("#signature-text").value=finish.signatureText;
+  for(const [key,id] of [["width","#canvas-width"],["height","#canvas-height"]]){const el=$(id);el.disabled=!image;if(document.activeElement!==el)el.value=canvasSize?canvasSize[key]:"";}
   $("#ratio-auto").classList.toggle("active",finish.ratio==="auto");$("#ratio-wide").classList.toggle("active",finish.ratio==="wide");
   const a=annotations.find(a=>a.id===selected),color=a?.color||(tool==="redact"?"#111827":style.color);
   $("#color").value=color;$("#stroke").value=String(a?.width||style.width);
@@ -73,21 +78,21 @@ function paintPreview(){
 function drawSelection(){requestPaint();}
 function render(){
   if(!image){sync();return;}
-  const next=layout(image.width,image.height,finish);
+  const next=layout(canvasSize.width,canvasSize.height,finish);
   if(!composition||JSON.stringify(next)!==JSON.stringify(composition)){
     composition=next;$("#dimensions").textContent=composition.outputWidth+" × "+composition.outputHeight+" px";computeZoom();
   }
   requestPaint(true);
 }
-function undo(){if(!history.canUndo)return;({annotations}=history.undo());selected=null;drag=null;render();}
-function redo(){if(!history.canRedo)return;({annotations}=history.redo());selected=null;drag=null;render();}
+function undo(){if(history.canUndo)restore(history.undo());}
+function redo(){if(history.canRedo)restore(history.redo());}
 function setTool(value){tool=value;if(value!=="select")selected=null;sync();drawSelection();}
 function deleteSelected(){if(!selected)return;annotations=annotations.filter(a=>a.id!==selected);selected=null;commit();render();}
 function setZoom(value){fitMode=false;zoom=clamp(value,.03,4);computeZoom();drawSelection();}
-function changeFinish(patch,record=true){const old=finish;finish={...finish,...patch};if(image){const l=layout(image.width,image.height,finish);if(!outputFits(l.outputWidth,l.outputHeight,finish.scale)){toast(finish.scale>1?"Exports above 100 % are limited to 40 megapixels. Choose a smaller size.":"This format exceeds 80 megapixels. Use the automatic format, a smaller size or a smaller image.",true);finish=old;sync();return false;}}render();if(record)commit();return true;}
+function changeFinish(patch,record=true){const old=finish;finish={...finish,...patch};if(image){const l=layout(canvasSize.width,canvasSize.height,finish);if(!outputFits(l.outputWidth,l.outputHeight,finish.scale)){toast(finish.scale>1?"Exports above 100 % are limited to 40 megapixels. Choose a smaller size.":"This format exceeds 80 megapixels. Use the automatic format, a smaller size or a smaller image.",true);finish=old;sync();return false;}}render();if(record)commit();return true;}
 async function confirmClose(){const d=$("#close-tab-dialog");d.showModal();return new Promise(resolve=>{const end=value=>{d.close();resolve(value);};$("#close-tab-ok").onclick=()=>end(true);$("#close-tab-cancel").onclick=()=>end(false);d.oncancel=()=>resolve(false);});}
-function saveTab(){finishTextEditor();if(active)Object.assign(active,{image,annotations,imageLayers,history,selected,zoom,fitMode,composition,migueBackup});}
-function loadTab(tab){active=tab;({image,annotations,imageLayers,history,selected,zoom,fitMode,migueBackup}=tab||{image:null,annotations:[],imageLayers:new Map(),history:new History({annotations:[]}),selected:null,zoom:1,fitMode:true,migueBackup:null});composition=null;drag=null;textEditing=null;textPoint=null;textEditor.hidden=true;renderer.setImage(image);renderer.setLayers(imageLayers);if(image&&fitFinish(image))setTimeout(()=>toast("Format and size adjusted to keep this image within the export limit."));}
+function saveTab(){finishTextEditor();if(active)Object.assign(active,{image,canvasSize,savedState,annotations,imageLayers,history,selected,zoom,fitMode,composition,migueBackup});}
+function loadTab(tab){active=tab;({image,canvasSize,savedState,annotations,imageLayers,history,selected,zoom,fitMode,migueBackup}=tab||{image:null,canvasSize:null,savedState:null,annotations:[],imageLayers:new Map(),history:new History({annotations:[]}),selected:null,zoom:1,fitMode:true,migueBackup:null});composition=null;drag=null;textEditing=null;textPoint=null;textEditor.hidden=true;renderer.setImage(image);renderer.setLayers(imageLayers);renderer.setSize(canvasSize);if(image&&fitFinish(canvasSize))setTimeout(()=>toast("Format and size adjusted to keep this image within the export limit."));}
 // The shared finish may have been set on another tab, so recheck it against this image.
 function fitFinish(img){const fits=f=>{const l=layout(img.width,img.height,f);return outputFits(l.outputWidth,l.outputHeight,f.scale);},before=finish;if(!fits(finish))finish={...finish,ratio:"auto"};for(let i=SCALES.indexOf(finish.scale);i>0&&!fits(finish);i--)finish={...finish,scale:SCALES[i-1]};return finish!==before;}
 function showDocument(){const has=!!image;$("#empty").hidden=has;stage.hidden=!has;canvas.hidden=!has;interaction.hidden=!has;$("#saved").hidden=true;$("#document-name").textContent=active?.name||"Your next tutorial starts here";if(!has)$("#dimensions").textContent="No image";renderTabs();render();}
@@ -115,15 +120,15 @@ async function decodeImage(result){
 }
 async function addImageLayer(bitmap,position){
   if(annotations.filter(a=>a.type==="image").length>=32){bitmap.close();toast("This canvas supports up to 32 added images.",true);return;}
-  const scale=Math.min(1,image.width*.65/bitmap.width,image.height*.65/bitmap.height);
+  const scale=Math.min(1,canvasSize.width*.65/bitmap.width,canvasSize.height*.65/bitmap.height);
   const w=Math.max(1,Math.round(bitmap.width*scale)),h=Math.max(1,Math.round(bitmap.height*scale));
   const count=annotations.filter(a=>a.type==="image").length;
-  const x=position?position.x-w/2:(image.width-w)/2+count*24;
-  const y=position?position.y-h/2:(image.height-h)/2+count*24;
-  const layer={id:crypto.randomUUID(),type:"image",x:clamp(x,0,image.width-w),y:clamp(y,0,image.height-h),w,h};
+  const x=position?position.x-w/2:(canvasSize.width-w)/2+count*24;
+  const y=position?position.y-h/2:(canvasSize.height-h)/2+count*24;
+  const layer={id:crypto.randomUUID(),type:"image",x:clamp(x,0,canvasSize.width-w),y:clamp(y,0,canvasSize.height-h),w,h};
   imageLayers.set(layer.id,bitmap);annotations.push(layer);selected=layer.id;tool="select";commit();render();
 }
-export async function loadImage(result,{asNewTab=false,position=null}={}){
+export async function loadImage(result,{asNewTab=false,position=null,fromFile=false}={}){
   if(!valid(result))return;
   if((!image||asNewTab)&&tabs.length>=MAX_TABS){toast("Close a tab to open another image (8 max).",true);return;}
   let next;
@@ -132,9 +137,9 @@ export async function loadImage(result,{asNewTab=false,position=null}={}){
   }catch(e){toast(e.message||"Could not open the image.",true);return;}
   finishDrag();
   if(image&&!asNewTab){await addImageLayer(next,position);return;}
-  saveTab();const tab={id:crypto.randomUUID(),name:result.name||"Untitled image",image:next,annotations:[],imageLayers:new Map(),history:null,selected:null,zoom:1,fitMode:true,composition:null,migueBackup:null};
+  saveTab();const tab={id:crypto.randomUUID(),name:result.name||"Untitled image",image:next,canvasSize:{width:next.width,height:next.height},annotations:[],imageLayers:new Map(),history:null,selected:null,zoom:1,fitMode:true,composition:null,migueBackup:null};
   tabs.push(tab);loadTab(tab);tool="select";
-  history=new History(state());showDocument();
+  history=new History(state());savedState=fromFile?stateKey():null;showDocument();
 }
 async function capture(){
   const displays=await window.desktop.displays();if(!valid(displays))return;
@@ -147,7 +152,7 @@ async function capture(){
   const result=await window.desktop.capture(id);if(result)await loadImage(result,{asNewTab:true});
 }
 for(const button of $$("[data-action]"))button.addEventListener("click",async()=>{
-  if(busy)return;busy=true;sync();try{const action=button.dataset.action;if(action==="capture")await capture();if(action==="open"){const r=await window.desktop.openImage();for(const item of Array.isArray(r)?r:[r])await loadImage(item);}if(action==="paste")await pasteIntoCanvas();}catch(e){toast("Could not open the image: "+e.message,true);}finally{busy=false;sync();}
+  if(busy)return;busy=true;sync();try{const action=button.dataset.action;if(action==="capture")await capture();if(action==="open"){const r=await window.desktop.openImage();for(const item of Array.isArray(r)?r:[r])await loadImage(item,{fromFile:true});}if(action==="paste")await pasteIntoCanvas();}catch(e){toast("Could not open the image: "+e.message,true);}finally{busy=false;sync();}
 });
 async function pasteIntoCanvas(files=[]){
   if(files.length){for(const file of files)await loadImage({bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,name:file.name});}
@@ -168,7 +173,7 @@ document.addEventListener("drop",async event=>{
   if(!files.length)return;
   const position=image?point(event):null;
   busy=true;sync();
-  try{for(const file of files)await loadImage({bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,name:file.name},{position});}
+  try{for(const file of files)await loadImage({bytes:new Uint8Array(await file.arrayBuffer()),mime:file.type,name:file.name},{position,fromFile:true});}
   catch(e){toast("Could not add the image: "+e.message,true);}
   finally{busy=false;sync();}
 });
@@ -177,13 +182,26 @@ $("#undo").onclick=undo;$("#redo").onclick=redo;$("#delete").onclick=deleteSelec
 $("#zoom-in").onclick=()=>setZoom(zoom*1.25);$("#zoom-out").onclick=()=>setZoom(zoom/1.25);$("#zoom-value").onclick=()=>setZoom(1);$("#fit").onclick=()=>{fitMode=true;computeZoom();drawSelection();};
 new ResizeObserver(()=>{computeZoom();drawSelection();}).observe(viewport);
 viewport.addEventListener("scroll",()=>requestPaint(true));
-window.addEventListener("beforeunload",()=>{frame.dispose();renderer.dispose();for(const t of tabs){t.image.close?.();for(const bitmap of t.imageLayers.values())bitmap.close?.();}});
+// Asking to stay is answered by the main process (will-prevent-unload); resources are freed only once the page really goes.
+window.addEventListener("beforeunload",event=>{if(!leaving&&hasUnsavedWork()){event.preventDefault();event.returnValue="";}});
+window.addEventListener("pagehide",()=>{frame.dispose();renderer.dispose();for(const t of tabs){t.image.close?.();for(const bitmap of t.imageLayers.values())bitmap.close?.();}});
 for(const key of ["margin","radius"]){$("#"+key).oninput=e=>changeFinish({[key]:Number(e.target.value)},false);$("#"+key).onchange=()=>commit();}
 for(const key of ["shadow","signature"])$("#"+key).onchange=e=>changeFinish({[key]:e.target.checked});
 $("#signature-text").oninput=e=>changeFinish({signatureText:cleanSignature(e.target.value)},false);$("#signature-text").onchange=()=>commit();
 for(const b of $$("[data-background]"))b.onclick=()=>changeFinish({background:b.dataset.background});
 $("#background-color").oninput=e=>changeFinish({background:"custom",backgroundColor:e.target.value},false);$("#background-color").onchange=()=>commit();
 $("#scale").onchange=e=>{if(!changeFinish({scale:Number(e.target.value)}))e.target.value=String(finish.scale);};
+// Grows or crops from the top-left; the first image stays at (0,0) and added images keep their positions.
+function resizeCanvas(width,height){
+  if(!image)return;
+  const w=Math.round(width),h=Math.round(height);
+  const fail=message=>{toast(message,true);sync();};
+  if(!(w>=1&&h>=1))return fail("Canvas width and height must be at least 1 px.");
+  if(Math.max(w,h)>LIMITS.maxInputSide||w*h>LIMITS.maxInputPixels)return fail("The canvas is limited to 12,000 px per side and 28 megapixels.");
+  const l=layout(w,h,finish);if(!outputFits(l.outputWidth,l.outputHeight,finish.scale))return fail("This canvas exceeds the export limit with the current format and size.");
+  canvasSize={width:w,height:h};renderer.setSize(canvasSize);commit();render();
+}
+$("#canvas-width").onchange=e=>resizeCanvas(Number(e.target.value),canvasSize?.height);$("#canvas-height").onchange=e=>resizeCanvas(canvasSize?.width,Number(e.target.value));
 $("#ratio-auto").onclick=()=>changeFinish({ratio:"auto"});$("#ratio-wide").onclick=()=>changeFinish({ratio:"wide"});
 const migue={margin:64,radius:16,shadow:true,background:"dark"};
 let migueBackup=null;
@@ -195,7 +213,7 @@ $("#migue").onclick=()=>{
 function applyColor(color){const a=annotations.find(a=>a.id===selected);if(a)a.color=color;else style.color=color;commit();render();}
 for(const b of $$("[data-color]"))b.onclick=()=>applyColor(b.dataset.color);
 $("#color").onchange=e=>applyColor(e.target.value);
-function fitText(a){const ctx=canvas.getContext("2d");ctx.font=textFont(a);a.w=Math.min(image.width,Math.ceil(ctx.measureText(a.text).width+26));a.h=a.fontSize+24;a.x=clamp(a.x,0,Math.max(0,image.width-a.w));a.y=clamp(a.y,0,Math.max(0,image.height-a.h));}
+function fitText(a){const ctx=canvas.getContext("2d");ctx.font=textFont(a);a.w=Math.min(canvasSize.width,Math.ceil(ctx.measureText(a.text).width+26));a.h=a.fontSize+24;a.x=clamp(a.x,0,Math.max(0,canvasSize.width-a.w));a.y=clamp(a.y,0,Math.max(0,canvasSize.height-a.h));}
 // Applies to the selected text, or to the next text when none is selected.
 function applyText(patch){const a=annotations.find(a=>a.id===selected&&a.type==="text");if(a){Object.assign(a,patch);fitText(a);}else style={...style,...patch};commit();render();}
 $("#font").onchange=e=>applyText({font:e.target.value});$("#font-size").onchange=e=>applyText({fontSize:Number(e.target.value)});
@@ -204,8 +222,8 @@ function positionTextEditor(){
   if(textEditor.hidden||!image||!composition)return;
   const a=annotations.find(item=>item.id===textEditing)||{...style,x:textPoint.x,y:textPoint.y};
   const ctx=canvas.getContext("2d");ctx.font=textFont(a);
-  const w=Math.min(image.width,Math.max(Math.min(120,image.width),Math.ceil(ctx.measureText(textEditor.value||textEditor.placeholder).width+26)));
-  const h=a.fontSize+24,x=clamp(a.x,0,Math.max(0,image.width-w)),y=clamp(a.y,0,Math.max(0,image.height-h));
+  const w=Math.min(canvasSize.width,Math.max(Math.min(120,canvasSize.width),Math.ceil(ctx.measureText(textEditor.value||textEditor.placeholder).width+26)));
+  const h=a.fontSize+24,x=clamp(a.x,0,Math.max(0,canvasSize.width-w)),y=clamp(a.y,0,Math.max(0,canvasSize.height-h));
   Object.assign(textEditor.style,{left:(composition.x+x)*zoom+"px",top:(composition.y+y)*zoom+"px",width:w*zoom+"px",height:h*zoom+"px",font:textFont({...a,fontSize:a.fontSize*zoom}),padding:"0 "+12*zoom+"px",borderRadius:6*zoom+"px"});
   textEditor.style.color=a.color;
 }
@@ -236,8 +254,8 @@ textEditor.addEventListener("keydown",event=>{
 textEditor.addEventListener("blur",()=>finishTextEditor());
 $("#edit-text").onclick=()=>{const a=annotations.find(a=>a.id===selected);if(a?.type==="text")editText(a);};
 function point(event){return imagePoint(event.clientX,event.clientY,stage.getBoundingClientRect(),composition);}
-function inImage(p){return p.x>=0&&p.y>=0&&p.x<=image.width&&p.y<=image.height;}
-function bounded(p){return {x:clamp(p.x,0,image.width),y:clamp(p.y,0,image.height)};}
+function inImage(p){return p.x>=0&&p.y>=0&&p.x<=canvasSize.width&&p.y<=canvasSize.height;}
+function bounded(p){return {x:clamp(p.x,0,canvasSize.width),y:clamp(p.y,0,canvasSize.height)};}
 function handleAt(a,p){
   const tolerance=10/zoom;
   if(a.type==="arrow"){if(Math.hypot(p.x-a.x,p.y-a.y)<tolerance)return "start";if(Math.hypot(p.x-a.x2,p.y-a.y2)<tolerance)return "end";return null;}
@@ -274,8 +292,8 @@ interaction.addEventListener("pointerdown",event=>{
   if(tool==="select"){selected=null;sync();drawSelection();return;}
   if(!inImage(p))return;
   if(tool==="number"){
-    const size=Math.min(Math.max(44,defaultStyle.fontSize*1.7),image.width,image.height);
-    const a={id:crypto.randomUUID(),type:"number",x:clamp(p.x,size/2,image.width-size/2),y:clamp(p.y,size/2,image.height-size/2),size,number:nextNumber(annotations),color:style.color};annotations.push(a);selected=a.id;commit();render();return;
+    const size=Math.min(Math.max(44,defaultStyle.fontSize*1.7),canvasSize.width,canvasSize.height);
+    const a={id:crypto.randomUUID(),type:"number",x:clamp(p.x,size/2,canvasSize.width-size/2),y:clamp(p.y,size/2,canvasSize.height-size/2),size,number:nextNumber(annotations),color:style.color};annotations.push(a);selected=a.id;commit();render();return;
   }
   const a={id:crypto.randomUUID(),type:tool,x:p.x,y:p.y,w:0,h:0,width:style.width,color:tool==="redact"?"#111827":style.color};
   if(tool==="arrow"){a.x2=p.x;a.y2=p.y;}annotations.push(a);selected=a.id;drag={kind:"create",id:a.id,start:p};render();
@@ -284,7 +302,7 @@ function updateDrag(event){
   if(!drag||!image)return;const p=bounded(point(event)),a=annotations.find(a=>a.id===drag.id);if(!a)return;
   if(drag.kind==="create"){if(a.type==="arrow"){a.x2=p.x;a.y2=p.y;}else Object.assign(a,normalRect(drag.start.x,drag.start.y,p.x,p.y));}
   if(drag.kind==="move"){
-    const b=annotationBounds(drag.original),dx=clamp(p.x-drag.start.x,-b.x,image.width-b.x-b.w),dy=clamp(p.y-drag.start.y,-b.y,image.height-b.y-b.h);
+    const b=annotationBounds(drag.original),rx=[-b.x,canvasSize.width-b.x-b.w],ry=[-b.y,canvasSize.height-b.y-b.h],dx=clamp(p.x-drag.start.x,Math.min(...rx),Math.max(...rx)),dy=clamp(p.y-drag.start.y,Math.min(...ry),Math.max(...ry));
     Object.assign(a,moveAnnotation(clone(drag.original),dx,dy));
   }
   if(drag.kind==="resize"){
@@ -295,7 +313,7 @@ function updateDrag(event){
       const anchorX=west?o.x+o.w:o.x,anchorY=north?o.y+o.h:o.y,ratio=o.w/o.h;
       const wantedW=west?anchorX-p.x:p.x-anchorX,wantedH=north?anchorY-p.y:p.y-anchorY;
       const suggestedW=Math.abs(wantedW-o.w)>=Math.abs(wantedH-o.h)*ratio?wantedW:wantedH*ratio;
-      const maxW=Math.min(west?anchorX:image.width-anchorX,(north?anchorY:image.height-anchorY)*ratio);
+      const maxW=Math.max(1,Math.min(west?anchorX:canvasSize.width-anchorX,(north?anchorY:canvasSize.height-anchorY)*ratio));
       const w=clamp(suggestedW,Math.min(3,maxW),maxW),h=w/ratio;
       Object.assign(a,{x:west?anchorX-w:anchorX,y:north?anchorY-h:anchorY,w,h});
     }
@@ -318,6 +336,7 @@ async function exportImage(kind){
     if(kind==="save"){const choice=await window.desktop.chooseSave();if(!valid(choice))return;if(choice.format==="jpeg")type="image/jpeg";}
     const blob=await renderer.exportImage(annotations,finish,type);
     const result=await window.desktop[kind](new Uint8Array(await blob.arrayBuffer()));if(!valid(result))return;
+    savedState=stateKey();
     if(kind==="copy")toast("Full image copied to clipboard");else{$("#saved-name").textContent=result.name;$("#saved").hidden=false;}
   }catch(e){toast("Could not export: "+e.message,true);}finally{busy=false;sync();}
 }
@@ -333,11 +352,16 @@ $("#toggle-finishing").onclick=()=>collapseFinishing(!$(".finishing").classList.
 collapseFinishing(localStorage.getItem("finishingCollapsed")==="1");
 $("#doctor").onclick=()=>{$("#doctor-dialog").showModal();runDoctor();};
 $("#doctor-rerun").onclick=runDoctor;$("#doctor-close").onclick=()=>$("#doctor-dialog").close();
-$("#doctor-settings").onclick=async()=>valid(await window.desktop.openPrivacySettings());$("#doctor-relaunch").onclick=async()=>{saveTab();if(tabs.some(t=>t.annotations.length)&&!confirm("Restart now? Annotations that are not saved or copied will be lost."))return;clearTimeout(prefsTimer);await window.desktop.savePreferences({finish,style});window.desktop.relaunch();};
+$("#doctor-settings").onclick=async()=>valid(await window.desktop.openPrivacySettings());$("#doctor-relaunch").onclick=async()=>{if(hasUnsavedWork()&&!confirm("Restart now? Annotations that are not saved or copied will be lost."))return;clearTimeout(prefsTimer);await window.desktop.savePreferences({finish,style});leaving=true;window.desktop.relaunch();};
 $("#open-saved").onclick=async()=>{valid((await window.desktop.openSaved())||{ok:true});};$("#reveal-saved").onclick=async()=>{valid((await window.desktop.revealSaved())||{ok:true});};$("#close-saved").onclick=()=>$("#saved").hidden=true;
 document.addEventListener("keydown",async event=>{
-  if($("dialog[open]")||["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName))return;
-  const key=event.key.toLowerCase(),mod=event.ctrlKey||event.metaKey;
+  if($("dialog[open]"))return;
+  const key=event.key.toLowerCase(),mod=event.ctrlKey||event.metaKey,field=document.activeElement;
+  // Panel controls keep focus after a click; let undo/redo through them. Text fields keep their own undo.
+  if(["INPUT","TEXTAREA","SELECT"].includes(field?.tagName)){
+    if(!(mod&&(key==="z"||key==="y"))||field.tagName==="TEXTAREA"||field.type==="text")return;
+    field.blur();// commits a pending number edit first, so undo then reverts it
+  }
   if(event.ctrlKey&&event.key==="Tab"){event.preventDefault();cycleTab(event.shiftKey?-1:1);return;}
   if(mod&&/^[1-8]$/.test(event.key)){event.preventDefault();activate(tabs[Number(event.key)-1]);return;}
   if(mod&&key==="z"){event.preventDefault();event.shiftKey?redo():undo();return;}

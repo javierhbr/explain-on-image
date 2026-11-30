@@ -82,6 +82,21 @@ try {
     assert.ok(result.blurCachePixels<=result.blurCacheLimit);
     return result;
   });
+  await check("larger canvas keeps the base image at the origin and fills the new area",async()=>{
+    const result=await page.evaluate(async()=>{
+      const {CompositionRenderer}=await import("./render.mjs"),c=document.createElement("canvas");
+      c.width=100;c.height=50;const g=c.getContext("2d");g.fillStyle="#ff0000";g.fillRect(0,0,100,50);const image=await createImageBitmap(c);
+      const renderer=new CompositionRenderer(image);renderer.setSize({width:300,height:200});
+      const finish={margin:0,radius:0,shadow:false,background:"none",ratio:"auto",signature:false,scale:1};
+      const {canvas,layout}=renderer.renderNative([],finish);const ctx=canvas.getContext("2d");
+      const px=(x,y)=>[...ctx.getImageData(x,y,1,1).data];
+      const out={width:canvas.width,height:canvas.height,base:px(50,25),right:px(250,25),below:px(50,150),layout:[layout.imageWidth,layout.imageHeight]};
+      renderer.dispose();image.close();c.width=c.height=canvas.width=canvas.height=1;return out;
+    });
+    assert.deepEqual([result.width,result.height],[300,200]);assert.deepEqual(result.layout,[300,200]);
+    assert.deepEqual(result.base,[255,0,0,255]);assert.deepEqual(result.right,[255,255,255,255]);assert.deepEqual(result.below,[255,255,255,255]);
+    return result;
+  });
   await check("native export surfaces are released after asynchronous PNG encoding",async()=>{
     const result=await page.evaluate(async()=>{
       const {CompositionRenderer}=await import("./render.mjs"),c=document.createElement("canvas");

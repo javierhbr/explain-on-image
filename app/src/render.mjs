@@ -36,7 +36,7 @@ function paintRedactions(ctx,annotations) {
 export class CompositionRenderer {
   constructor(image=null) {
     this.image=image;this.redacted=null;this.redactionKey=null;this.blurs=new Map();this.cachePixels=0;
-    this.layers=new Map();
+    this.layers=new Map();this.size=null;
     this.blurBudget=MAX_BLUR_CACHE_PIXELS;this.exportPixels=0;this.signatureFallback="";
     this.stats={previewPaints:0,nativePaints:0,blurBuilds:0,sourceBuilds:0};
   }
@@ -48,6 +48,12 @@ export class CompositionRenderer {
     if(this.image===image)return;
     this.dispose();this.image=image;
   }
+  // Canvas size can exceed the base image; the base stays at (0,0) and the rest is filled white.
+  setSize(size) {
+    if(JSON.stringify(size)===JSON.stringify(this.size))return;
+    this.size=size?{width:size.width,height:size.height}:null;this.redactionKey=null;this.clearBlurCache();
+  }
+  canvasSize() { return this.size||imageSize(this.image); }
   setLayers(layers) {
     this.layers=layers;
     this.redactionKey=null;
@@ -59,20 +65,23 @@ export class CompositionRenderer {
   source(annotations) {
     const redactions=annotations.filter(a=>a.type==="redact");
     const imageLayers=annotations.filter(a=>a.type==="image");
+    const {width,height}=this.canvasSize(),base=imageSize(this.image),extended=width!==base.width||height!==base.height;
     const key=JSON.stringify([
+      [width,height],
       redactions.map(a=>[a.x,a.y,a.w,a.h,a.color]),
       imageLayers.map(a=>[a.id,a.x,a.y,a.w,a.h])
     ]);
     if(key!==this.redactionKey) {
       this.clearBlurCache();
       this.redactionKey=key;
-      if(!redactions.length&&!imageLayers.length){release(this.redacted);this.redacted=null;}
+      if(!redactions.length&&!imageLayers.length&&!extended){release(this.redacted);this.redacted=null;}
       else {
-        const {width,height}=imageSize(this.image);
         this.redacted ||= makeCanvas(width,height);
         resize(this.redacted,width,height);
         const ctx=this.redacted.getContext("2d");
-        ctx.clearRect(0,0,width,height);ctx.drawImage(this.image,0,0);
+        ctx.clearRect(0,0,width,height);
+        if(extended){ctx.fillStyle="#ffffff";ctx.fillRect(base.width,0,width-base.width,height);ctx.fillRect(0,base.height,base.width,height-base.height);}
+        ctx.drawImage(this.image,0,0);
         for(const layer of imageLayers){
           const bitmap=this.layers.get(layer.id);
           if(bitmap)ctx.drawImage(bitmap,layer.x,layer.y,layer.w,layer.h);
@@ -140,7 +149,7 @@ export class CompositionRenderer {
     }
   }
   renderNative(annotations,finish,target=null) {
-    const {width,height}=imageSize(this.image),l=layout(width,height,finish);
+    const {width,height}=this.canvasSize(),l=layout(width,height,finish);
     const w=l.outputWidth,h=l.outputHeight;
     if(!outputFits(w,h,finish.scale))throw Error("The composition exceeds the export size limit.");
     const canvas=target||makeCanvas(w,h);
@@ -170,7 +179,7 @@ export class CompositionRenderer {
     } finally {release(canvas);this.exportPixels=0;}
   }
   diagnostics() {
-    const s=this.image?imageSize(this.image):{width:0,height:0};
+    const s=this.image?this.canvasSize():{width:0,height:0};
     return {...this.stats,blurCachePixels:this.cachePixels,blurCacheLimit:MAX_BLUR_CACHE_PIXELS,redactedPixels:this.redacted?s.width*s.height:0,activeExportPixels:this.exportPixels};
   }
 }
