@@ -30,7 +30,8 @@ function valid(result){if(result?.error){toast(result.error,true);return false;}
 function sync(){
   $("#undo").disabled=!history.canUndo;$("#redo").disabled=!history.canRedo;
   $("#save").disabled=!image||busy;$("#copy").disabled=!image||busy;$("#delete").disabled=!selected;
-  const picked=find(selected),isImage=picked?.type==="image";$("#image-style").hidden=!isImage;
+  const picked=find(selected),isImage=picked?.type==="image";$("#selection").hidden=!picked;$("#image-style").hidden=!isImage;
+  $("#selection-kind").textContent=picked?(picked===base?"First image":{image:"Image",arrow:"Arrow",number:"Number",rectangle:"Rectangle",text:"Text",redact:"Redaction",blur:"Blur"}[picked.type]):"";
   if(isImage){$("#image-radius").value=picked.radius||0;$("#image-radius-value").textContent=(picked.radius||0)+" px";$("#image-shadow").checked=!!picked.shadow;$("#image-border").checked=!!picked.border;}
  for(const b of $$("[data-arrange]"))b.disabled=!canArrange(b.dataset.arrange);
   $("#count").textContent=`${annotations.length} ${annotations.length===1?"annotation":"annotations"}`;
@@ -45,6 +46,7 @@ function sync(){
   const a=find(selected),color=a?.color||(tool==="redact"?"#111827":style.color);
   $("#color").value=color;$("#stroke").value=String(a?.width||style.width);
   const t=a?.type==="text"?a:style;$("#font").value=t.font||"system";$("#font-size").value=String(t.fontSize);
+  const tb=(a?.type==="text"?a.background:style.textBackground)||"#101b2b";for(const b of $$("[data-text-bg]"))b.classList.toggle("active",b.dataset.textBg===tb);$(".text-bg-custom").classList.toggle("active",tb!=="none"&&!$$("[data-text-bg]").some(b=>b.dataset.textBg===tb));if(tb!=="none")$("#text-bg-color").value=tb;
   for(const b of $$("[data-color]"))b.classList.toggle("active",b.dataset.color===color);
   $("#edit-text").hidden=a?.type!=="text";
   $("#tool-hint").textContent=image?(tool==="number"?`Next number: ${nextNumber(annotations)} · Click on the image.`:hints[tool]):"Capture an area or open an image to get started.";
@@ -255,7 +257,10 @@ $("#color").onchange=e=>applyColor(e.target.value);
 function fitText(a){const ctx=canvas.getContext("2d");ctx.font=textFont(a);a.w=Math.min(canvasSize.width,Math.ceil(ctx.measureText(a.text).width+26));a.h=a.fontSize+24;a.x=clamp(a.x,0,Math.max(0,canvasSize.width-a.w));a.y=clamp(a.y,0,Math.max(0,canvasSize.height-a.h));}
 // Applies to the selected text, or to the next text when none is selected.
 function applyText(patch){const a=annotations.find(a=>a.id===selected&&a.type==="text");if(a){Object.assign(a,patch);fitText(a);}else style={...style,...patch};commit();render();}
-$("#font").onchange=e=>applyText({font:e.target.value});$("#font-size").onchange=e=>applyText({fontSize:Number(e.target.value)});
+$("#font").onchange=e=>applyText({font:e.target.value});
+// Text box background: style.textBackground for new text, "background" on the selected text.
+function applyTextBackground(value){const a=annotations.find(a=>a.id===selected&&a.type==="text");if(a)a.background=value;style={...style,textBackground:value};commit();render();}
+for(const b of $$("[data-text-bg]"))b.onclick=()=>applyTextBackground(b.dataset.textBg);$("#text-bg-color").onchange=e=>applyTextBackground(e.target.value);$("#font-size").onchange=e=>applyText({fontSize:Number(e.target.value)});
 $("#stroke").onchange=e=>{const width=Number(e.target.value),a=annotations.find(a=>a.id===selected&&a.type!=="image");if(a)a.width=width;style.width=width;commit();render();};
 function positionTextEditor(){
   if(textEditor.hidden||!image||!composition)return;
@@ -265,6 +270,7 @@ function positionTextEditor(){
   const h=a.fontSize+24,x=clamp(a.x,0,Math.max(0,canvasSize.width-w)),y=clamp(a.y,0,Math.max(0,canvasSize.height-h));
   Object.assign(textEditor.style,{left:(composition.x+x)*zoom+"px",top:(composition.y+y)*zoom+"px",width:w*zoom+"px",height:h*zoom+"px",font:textFont({...a,fontSize:a.fontSize*zoom}),padding:"0 "+12*zoom+"px",borderRadius:6*zoom+"px"});
   textEditor.style.color=a.color;
+  const bg=a.background||a.textBackground||"#101b2b";textEditor.style.background=bg==="none"?"#ffffffcc":bg+"ee";
 }
 function finishTextEditor(save=true){
   if(textEditor.hidden)return;
@@ -272,7 +278,7 @@ function finishTextEditor(save=true){
   textEditor.hidden=true;textEditing=null;textPoint=null;
   if(save&&text){
     if(existing&&existing.text!==text){existing.text=text;fitText(existing);commit();}
-    else if(!existing&&p){const a={id:crypto.randomUUID(),type:"text",x:p.x,y:p.y,text,fontSize:style.fontSize,font:style.font,color:style.color,width:style.width};fitText(a);annotations.push(a);selected=a.id;commit();}
+    else if(!existing&&p){const a={id:crypto.randomUUID(),type:"text",x:p.x,y:p.y,text,fontSize:style.fontSize,font:style.font,color:style.color,width:style.width,background:style.textBackground};fitText(a);annotations.push(a);selected=a.id;commit();}
   }
   render();
 }
@@ -304,14 +310,14 @@ function handleAt(a,p){
 }
 // Existing annotations can be moved and resized with any tool. While drawing, area shapes are grabbed
 // only by their edge so new annotations can still be placed inside them.
-const areaTypes=["rectangle","redact","blur"];
+const areaTypes=["rectangle","redact","blur"],interiorTools=["select","rectangle","blur","number","text"];
 // Redactions move only with Select, so drawing next to one can never uncover the data it hides.
 const grabbable=a=>tool==="select"||!["redact","image"].includes(a.type);
 function target(p){
   const a=find(selected),handle=a&&grabbable(a)?handleAt(a,p):null;
   if(handle)return {a,handle};
-  const order=[...stack(false),...stack(true)].reverse();
-  for(const b of order){if(b===base?hitAnnotation(base,p,0)&&tool==="select":grabbable(b)&&hitAnnotation(b,p,6/zoom)&&(tool==="select"||!areaTypes.includes(b.type)||!hitAnnotation(b,p,-6/zoom)))return {a:b,handle:null};}
+  const order=[...stack(true),...stack(false)].reverse();// top first: annotations above images
+  for(const b of order){if(b===base?hitAnnotation(base,p,0)&&tool==="select":grabbable(b)&&hitAnnotation(b,p,6/zoom)&&(interiorTools.includes(tool)||!areaTypes.includes(b.type)||!hitAnnotation(b,p,-6/zoom)))return {a:b,handle:null};}
   return null;
 }
 function grab(p){
@@ -319,22 +325,25 @@ function grab(p){
   return t.handle?{kind:"resize",id:t.a.id,start:p,original:clone(t.a),handle:t.handle}:{kind:"move",id:t.a.id,start:p,original:clone(t.a)};
 }
 function toolCursor(){return tool==="select"?"default":tool==="text"?"text":"crosshair";}
+function placeNumber(p){
+  const size=Math.min(Math.max(44,defaultStyle.fontSize*1.7),canvasSize.width,canvasSize.height);
+  const a={id:crypto.randomUUID(),type:"number",x:clamp(p.x,size/2,canvasSize.width-size/2),y:clamp(p.y,size/2,canvasSize.height-size/2),size,number:nextNumber(annotations),color:style.color};annotations.push(a);selected=a.id;commit();render();
+}
+// A click (no movement) on an annotation with Text or Number: edit the text, add text, or place a number inside a box.
+function clickAt({p,a}){
+  if(tool==="text"){if(a.type==="text")editText(a);else if(inImage(p))editText(null,p);}
+  else if(tool==="number"&&areaTypes.includes(a.type)&&inImage(p))placeNumber(p);
+}
 interaction.addEventListener("pointerdown",event=>{
   if(!image||event.button!==0)return;const p=point(event);
-  if(tool==="text"){
-    const existing=[...annotations].reverse().find(a=>a.type==="text"&&hitAnnotation(a,p));
-    if(existing){event.preventDefault();selected=existing.id;sync();editText(existing);return;}
-    if(inImage(p)){event.preventDefault();editText(null,p);return;}
-  }
+  if(tool==="text"&&!target(p)){if(inImage(p)){event.preventDefault();editText(null,p);}return;}
   interaction.focus();interaction.setPointerCapture(event.pointerId);
   const grabbed=grab(p);
-  if(grabbed){selected=grabbed.id;drag=grabbed;sync();drawSelection();return;}
+  // With Number and Text, a press that never moves is treated as a click (see clickAt).
+  if(grabbed){if(tool==="number"||tool==="text")grabbed.click=p;selected=grabbed.id;drag=grabbed;sync();drawSelection();return;}
   if(tool==="select"){selected=null;sync();drawSelection();return;}
   if(!inImage(p))return;
-  if(tool==="number"){
-    const size=Math.min(Math.max(44,defaultStyle.fontSize*1.7),canvasSize.width,canvasSize.height);
-    const a={id:crypto.randomUUID(),type:"number",x:clamp(p.x,size/2,canvasSize.width-size/2),y:clamp(p.y,size/2,canvasSize.height-size/2),size,number:nextNumber(annotations),color:style.color};annotations.push(a);selected=a.id;commit();render();return;
-  }
+  if(tool==="number"){placeNumber(p);return;}
   const a={id:crypto.randomUUID(),type:tool,x:p.x,y:p.y,w:0,h:0,width:style.width,color:tool==="redact"?"#111827":style.color};
   if(tool==="arrow"){a.x2=p.x;a.y2=p.y;}annotations.push(a);selected=a.id;drag={kind:"create",id:a.id,start:p};render();
 });
@@ -367,7 +376,7 @@ interaction.addEventListener("pointermove",event=>{
   const cursor=t?.handle?(["nw","se"].includes(t.handle)?"nwse-resize":["ne","sw"].includes(t.handle)?"nesw-resize":"grab"):t?"move":toolCursor();
   if(interaction.style.cursor!==cursor)interaction.style.cursor=cursor;
 });
-function finishDrag(event){if(!drag)return;if(event?.type==="pointerup")updateDrag(event);const a=find(drag.id);if(drag.kind==="create"&&a){const b=annotationBounds(a);if((a.type==="arrow"&&Math.hypot(a.x2-a.x,a.y2-a.y)<5)||(a.type!=="arrow"&&(b.w<3||b.h<3))){annotations=annotations.filter(item=>item.id!==a.id);selected=null;}}drag=null;commit();render();}
+function finishDrag(event){if(!drag)return;if(event?.type==="pointerup")updateDrag(event);const a=find(drag.id);if(drag.kind==="create"&&a){const b=annotationBounds(a);if((a.type==="arrow"&&Math.hypot(a.x2-a.x,a.y2-a.y)<5)||(a.type!=="arrow"&&(b.w<3||b.h<3))){annotations=annotations.filter(item=>item.id!==a.id);selected=null;}}const clicked=event?.type==="pointerup"&&drag.click&&a&&JSON.stringify(a)===JSON.stringify(drag.original)?{p:drag.click,a}:null;drag=null;commit();render();if(clicked)clickAt(clicked);}
 interaction.addEventListener("pointerup",finishDrag);interaction.addEventListener("lostpointercapture",finishDrag);
 interaction.addEventListener("dblclick",event=>{const p=point(event),a=[...annotations].reverse().find(a=>a.type==="text"&&hitAnnotation(a,p));if(a){selected=a.id;editText(a);}});
 async function exportImage(kind){

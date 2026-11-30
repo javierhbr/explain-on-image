@@ -23,7 +23,7 @@ function drawAnnotation(ctx,a,pixelScale=1){
     const rgb=[1,3,5].map(i=>parseInt(a.color.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);const lum=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];ctx.fillStyle=lum>.179?"#101923":"#ffffff";
     ctx.font=`800 ${Math.round(a.size*.53)}px "Segoe UI", system-ui, sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(a.number),a.x,a.y+1);
   } else if(a.type==="text") {
-    ctx.fillStyle="#101b2bee";rounded(ctx,a.x,a.y,a.w,a.h,6);ctx.fill();ctx.fillStyle=a.color;ctx.font=textFont(a);ctx.textBaseline="middle";ctx.fillText(a.text,a.x+12,a.y+a.h/2,a.w-24);
+    const bg=a.background||"#101b2b";if(bg!=="none"){ctx.fillStyle=bg+"ee";rounded(ctx,a.x,a.y,a.w,a.h,6);ctx.fill();}ctx.fillStyle=a.color;ctx.font=textFont(a);ctx.textBaseline="middle";ctx.fillText(a.text,a.x+12,a.y+a.h/2,a.w-24);
   }
   ctx.restore();
 }
