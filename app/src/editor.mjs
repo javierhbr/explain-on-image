@@ -3,11 +3,11 @@ import { CompositionRenderer,renderSelection } from "./render.mjs";
 import { FrameScheduler } from "./frame-scheduler.mjs";
 import { validateImageBlob, outputFits, LIMITS } from "./image-policy.mjs";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const icons={collapse:"m6 6 6 6-6 6 M12 6l6 6-6 6",capture:"M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M8 8h8v8H8z",image:"M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M3 16l6-6 5 5 3-3 4 4 M16 7h.01",paste:"M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 11h8 M8 15h5",copy:"M8 8h12v13H8z M16 8V3H3v13h5",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",cursor:"m5 3 14 10-7 1-3 7z",arrow:"M4 20 20 4 M9 4h11v11",rectangle:"M3 5h18v14H3z",text:"M4 4h16 M12 4v17 M8 21h8",lock:"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3",blur:"M4 5h2m4 0h2m4 0h2M6 10h2m4 0h2m4 0h2M4 15h2m4 0h2m4 0h2M6 20h2m4 0h2m4 0h2",undo:"M8 4 3 9l5 5 M3 9h11a6 6 0 0 1 0 12",redo:"m16 4 5 5-5 5 M21 9H10a6 6 0 0 0 0 12",sliders:"M4 7h16M4 17h16 M8 4v6 M16 14v6",spark:"m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z",fit:"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",trash:"M3 6h18 M8 6V3h8v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7",check:"m4 12 5 5L20 6",canvas:"M2 8V4 M22 8V4 M22 6H2 M6 15v-3 M10 15v-3 M14 15v-3 M18 15v-3 M4 12h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"};
+const icons={collapse:"m6 6 6 6-6 6 M12 6l6 6-6 6",capture:"M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M8 8h8v8H8z",image:"M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M3 16l6-6 5 5 3-3 4 4 M16 7h.01",paste:"M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 11h8 M8 15h5",copy:"M8 8h12v13H8z M16 8V3H3v13h5",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",cursor:"m5 3 14 10-7 1-3 7z",arrow:"M4 20 20 4 M9 4h11v11",rectangle:"M3 5h18v14H3z",text:"M4 4h16 M12 4v17 M8 21h8",lock:"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3",blur:"M4 5h2m4 0h2m4 0h2M6 10h2m4 0h2m4 0h2M4 15h2m4 0h2m4 0h2M6 20h2m4 0h2m4 0h2",undo:"M8 4 3 9l5 5 M3 9h11a6 6 0 0 1 0 12",redo:"m16 4 5 5-5 5 M21 9H10a6 6 0 0 0 0 12",sliders:"M4 7h16M4 17h16 M8 4v6 M16 14v6",spark:"m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z",fit:"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",trash:"M3 6h18 M8 6V3h8v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7",check:"m4 12 5 5L20 6",toFront:"M5 3h14 M12 21V7 M7 12l5-5 5 5",forward:"M12 19V5 M7 10l5-5 5 5",backward:"M12 5v14 M7 14l5 5 5-5",toBack:"M5 21h14 M12 3v14 M7 12l5 5 5-5",canvas:"M2 8V4 M22 8V4 M22 6H2 M6 15v-3 M10 15v-3 M14 15v-3 M18 15v-3 M4 12h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"};
 for(const i of $$("[data-icon]"))i.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i.dataset.icon]||icons.rectangle}"/></svg>`;
 const canvas=$("#composition"),interaction=$("#interaction"),stage=$("#stage"),viewport=$("#viewport"),textEditor=$("#canvas-text-editor");
 let image=null,annotations=[],finish={...defaults},style={...defaultStyle},history=new History({annotations,finish,style});
-let imageLayers=new Map(),canvasSize=null,savedState=null,leaving=false;
+let imageLayers=new Map(),canvasSize=null,base=null,savedState=null,leaving=false;
 let tool="select",selected=null,drag=null,zoom=1,fitMode=true,composition=null,prefsTimer,toastTimer,textPoint=null,textEditing=null,busy=false;
 const renderer=new CompositionRenderer();
 // Open documents. The module variables above hold the live state of the active tab; saveTab/loadTab swap them.
@@ -16,18 +16,20 @@ let previewDirty=false;
 const frame=new FrameScheduler(paintPreview);
 const hints={select:"Drag to move images and annotations · Use the corners to resize · Delete to remove",number:"Click to place the next number.",arrow:"Drag from the start to the tip of the arrow.",rectangle:"Drag to frame an element.",text:"Click to write · Double-click a text to edit it.",redact:"Cover the whole value with an opaque rectangle. It is flattened on export.",blur:"Visual effect. To protect sensitive data, use “Redact”."};
 // Undo covers the active tab's annotations and canvas, plus the Finish panel (finish and style are shared by all tabs).
-function state(){return {annotations,canvasSize,finish,style};}
+// The first image is not an annotation (it is not counted or deleted), but it is selected, moved and resized like one.
+function find(id){return id&&id===base?.id?base:annotations.find(a=>a.id===id);}
+function state(){return {annotations,canvasSize,base,finish,style};}
 // A tab is unsaved until it is saved or copied; files opened from disk start clean.
-const stateKey=()=>JSON.stringify({annotations,canvasSize});
-function hasUnsavedWork(){saveTab();return tabs.some(t=>t.savedState!==JSON.stringify({annotations:t.annotations,canvasSize:t.canvasSize}));}
-function restore(s){annotations=s.annotations;if(s.canvasSize)canvasSize=s.canvasSize;if(s.finish)finish=s.finish;if(s.style)style=s.style;renderer.setSize(canvasSize);selected=null;drag=null;persist();sync();render();}
+const stateKey=()=>JSON.stringify({annotations,canvasSize,base});
+function hasUnsavedWork(){saveTab();return tabs.some(t=>t.savedState!==JSON.stringify({annotations:t.annotations,canvasSize:t.canvasSize,base:t.base}));}
+function restore(s){annotations=s.annotations;if(s.canvasSize)canvasSize=s.canvasSize;if(s.base)base=s.base;if(s.finish)finish=s.finish;if(s.style)style=s.style;renderer.setSize(canvasSize);renderer.setBase(base);selected=null;drag=null;persist();sync();render();}
 function persist(){clearTimeout(prefsTimer);prefsTimer=setTimeout(()=>window.desktop.savePreferences({finish,style}).then(r=>{if(r?.error)toast("Could not save preferences.",true);}),180);}
 function commit(){history.push(state());persist();sync();}
 function toast(message,error=false){clearTimeout(toastTimer);const el=$("#toast");el.textContent=message;el.classList.toggle("error",error);el.hidden=false;toastTimer=setTimeout(()=>el.hidden=true,error?6500:3200);}
 function valid(result){if(result?.error){toast(result.error,true);return false;}return !!result;}
 function sync(){
   $("#undo").disabled=!history.canUndo;$("#redo").disabled=!history.canRedo;
-  $("#save").disabled=!image||busy;$("#copy").disabled=!image||busy;$("#delete").disabled=!selected;
+  $("#save").disabled=!image||busy;$("#copy").disabled=!image||busy;$("#delete").disabled=!selected;for(const b of $$("[data-arrange]"))b.disabled=!canArrange(b.dataset.arrange);
   $("#count").textContent=`${annotations.length} ${annotations.length===1?"annotation":"annotations"}`;
   for(const button of $$("[data-tool]")){button.classList.toggle("active",button.dataset.tool===tool);button.setAttribute("aria-pressed",button.dataset.tool===tool);}
   for(const button of $$("[data-background]")){button.classList.toggle("active",button.dataset.background===finish.background);button.setAttribute("aria-pressed",button.dataset.background===finish.background);}
@@ -37,7 +39,7 @@ function sync(){
   $("#shadow").checked=finish.shadow;$("#signature").checked=finish.signature;if(document.activeElement!==$("#signature-text"))$("#signature-text").value=finish.signatureText;
   $("#canvas-size").disabled=!image||busy;
   $("#ratio-auto").classList.toggle("active",finish.ratio==="auto");$("#ratio-wide").classList.toggle("active",finish.ratio==="wide");
-  const a=annotations.find(a=>a.id===selected),color=a?.color||(tool==="redact"?"#111827":style.color);
+  const a=find(selected),color=a?.color||(tool==="redact"?"#111827":style.color);
   $("#color").value=color;$("#stroke").value=String(a?.width||style.width);
   const t=a?.type==="text"?a:style;$("#font").value=t.font||"system";$("#font-size").value=String(t.fontSize);
   for(const b of $$("[data-color]"))b.classList.toggle("active",b.dataset.color===color);
@@ -73,11 +75,12 @@ function paintPreview(){
   if(interaction.height!==height)interaction.height=height;
   const ctx=interaction.getContext("2d");ctx.clearRect(0,0,width,height);
   ctx.save();ctx.scale(view.dpr,view.dpr);ctx.translate(view.left,view.top);ctx.scale(zoom,zoom);
-  renderSelection(ctx,annotations.find(a=>a.id===selected),zoom,composition);ctx.restore();
+  renderSelection(ctx,find(selected),zoom,composition);ctx.restore();
 }
 function drawSelection(){requestPaint();}
 function render(){
   if(!image){sync();return;}
+  renderer.setBase(base);// the first image is moved and resized in place
   const next=layout(canvasSize.width,canvasSize.height,finish);
   if(!composition||JSON.stringify(next)!==JSON.stringify(composition)){
     composition=next;$("#dimensions").textContent=composition.outputWidth+" × "+composition.outputHeight+" px";computeZoom();
@@ -87,12 +90,12 @@ function render(){
 function undo(){if(history.canUndo)restore(history.undo());}
 function redo(){if(history.canRedo)restore(history.redo());}
 function setTool(value){tool=value;if(value!=="select")selected=null;sync();drawSelection();}
-function deleteSelected(){if(!selected)return;annotations=annotations.filter(a=>a.id!==selected);selected=null;commit();render();}
+function deleteSelected(){if(!selected)return;if(selected==="base"){toast("The first image can't be deleted. Close the tab instead.");return;}const below=stack(true).indexOf(find(selected));if(base&&below>=0&&below<base.z)base.z--;annotations=annotations.filter(a=>a.id!==selected);selected=null;commit();render();}
 function setZoom(value){fitMode=false;zoom=clamp(value,.03,4);computeZoom();drawSelection();}
 function changeFinish(patch,record=true){const old=finish;finish={...finish,...patch};if(image){const l=layout(canvasSize.width,canvasSize.height,finish);if(!outputFits(l.outputWidth,l.outputHeight,finish.scale)){toast(finish.scale>1?"Exports above 100 % are limited to 40 megapixels. Choose a smaller size.":"This format exceeds 80 megapixels. Use the automatic format, a smaller size or a smaller image.",true);finish=old;sync();return false;}}render();if(record)commit();return true;}
 async function confirmClose(){const d=$("#close-tab-dialog");d.showModal();return new Promise(resolve=>{const end=value=>{d.close();resolve(value);};$("#close-tab-ok").onclick=()=>end(true);$("#close-tab-cancel").onclick=()=>end(false);d.oncancel=()=>resolve(false);});}
-function saveTab(){finishTextEditor();if(active)Object.assign(active,{image,canvasSize,savedState,annotations,imageLayers,history,selected,zoom,fitMode,composition,migueBackup});}
-function loadTab(tab){active=tab;({image,canvasSize,savedState,annotations,imageLayers,history,selected,zoom,fitMode,migueBackup}=tab||{image:null,canvasSize:null,savedState:null,annotations:[],imageLayers:new Map(),history:new History({annotations:[]}),selected:null,zoom:1,fitMode:true,migueBackup:null});composition=null;drag=null;textEditing=null;textPoint=null;textEditor.hidden=true;renderer.setImage(image);renderer.setLayers(imageLayers);renderer.setSize(canvasSize);if(image&&fitFinish(canvasSize))setTimeout(()=>toast("Format and size adjusted to keep this image within the export limit."));}
+function saveTab(){finishTextEditor();if(active)Object.assign(active,{image,canvasSize,base,savedState,annotations,imageLayers,history,selected,zoom,fitMode,composition,migueBackup});}
+function loadTab(tab){active=tab;({image,canvasSize,base,savedState,annotations,imageLayers,history,selected,zoom,fitMode,migueBackup}=tab||{image:null,canvasSize:null,base:null,savedState:null,annotations:[],imageLayers:new Map(),history:new History({annotations:[]}),selected:null,zoom:1,fitMode:true,migueBackup:null});composition=null;drag=null;textEditing=null;textPoint=null;textEditor.hidden=true;renderer.setImage(image);renderer.setLayers(imageLayers);renderer.setSize(canvasSize);renderer.setBase(base);if(image&&fitFinish(canvasSize))setTimeout(()=>toast("Format and size adjusted to keep this image within the export limit."));}
 // The shared finish may have been set on another tab, so recheck it against this image.
 function fitFinish(img){const fits=f=>{const l=layout(img.width,img.height,f);return outputFits(l.outputWidth,l.outputHeight,f.scale);},before=finish;if(!fits(finish))finish={...finish,ratio:"auto"};for(let i=SCALES.indexOf(finish.scale);i>0&&!fits(finish);i--)finish={...finish,scale:SCALES[i-1]};return finish!==before;}
 function showDocument(){const has=!!image;$("#empty").hidden=has;stage.hidden=!has;canvas.hidden=!has;interaction.hidden=!has;$("#saved").hidden=true;$("#document-name").textContent=active?.name||"Your next tutorial starts here";if(!has)$("#dimensions").textContent="No image";renderTabs();render();}
@@ -137,7 +140,7 @@ export async function loadImage(result,{asNewTab=false,position=null,fromFile=fa
   }catch(e){toast(e.message||"Could not open the image.",true);return;}
   finishDrag();
   if(image&&!asNewTab){await addImageLayer(next,position);return;}
-  saveTab();const tab={id:crypto.randomUUID(),name:result.name||"Untitled image",image:next,canvasSize:{width:next.width,height:next.height},annotations:[],imageLayers:new Map(),history:null,selected:null,zoom:1,fitMode:true,composition:null,migueBackup:null};
+  saveTab();const tab={id:crypto.randomUUID(),name:result.name||"Untitled image",image:next,canvasSize:{width:next.width,height:next.height},base:{id:"base",type:"image",x:0,y:0,w:next.width,h:next.height,z:0},annotations:[],imageLayers:new Map(),history:null,selected:null,zoom:1,fitMode:true,composition:null,migueBackup:null};
   tabs.push(tab);loadTab(tab);tool="select";
   history=new History(state());savedState=fromFile?stateKey():null;showDocument();
 }
@@ -178,6 +181,28 @@ document.addEventListener("drop",async event=>{
   finally{busy=false;sync();}
 });
 for(const b of $$("[data-tool]"))b.onclick=()=>setTool(b.dataset.tool);
+// Stacking order. Images (the first one included) always sit below annotations, and redactions always
+// stay on top so nothing can cover them up; within each group the order can be changed.
+function stack(images){
+  const list=annotations.filter(a=>(a.type==="image")===images);
+  if(images&&base)list.splice(Math.min(base.z||0,list.length),0,base);
+  return list;
+}
+function canArrange(op){
+  const a=find(selected);if(!a||a.type==="redact"||a.type==="blur")return false;
+  const list=stack(a.type==="image"),i=list.indexOf(a);
+  return ["front","forward"].includes(op)?i<list.length-1:i>0;
+}
+function arrange(op){
+  if(!canArrange(op))return;
+  const a=find(selected),images=a.type==="image",list=stack(images),i=list.indexOf(a);
+  list.splice(i,1);list.splice({front:list.length,back:0,forward:i+1,backward:i-1}[op],0,a);
+  if(images&&base){base.z=list.indexOf(base);list.splice(base.z,1);}
+  // Refill this group's slots in the array; the other group keeps its slots.
+  let k=0;annotations=annotations.map(item=>(item.type==="image")===images?list[k++]:item);
+  commit();render();
+}
+for(const b of $$("[data-arrange]"))b.onclick=()=>arrange(b.dataset.arrange);
 $("#undo").onclick=undo;$("#redo").onclick=redo;$("#delete").onclick=deleteSelected;
 $("#zoom-in").onclick=()=>setZoom(zoom*1.25);$("#zoom-out").onclick=()=>setZoom(zoom/1.25);$("#zoom-value").onclick=()=>setZoom(1);$("#fit").onclick=()=>{fitMode=true;computeZoom();drawSelection();};
 new ResizeObserver(()=>{computeZoom();drawSelection();}).observe(viewport);
@@ -217,14 +242,14 @@ $("#migue").onclick=()=>{
   if(migueActive()){const b=migueBackup;if(changeFinish(b.finish,false)===false)return;migueBackup=null;style={...style,color:b.color};for(const a of annotations)if(a.id in b.colors)a.color=b.colors[a.id];selected=null;commit();render();toast("Beautify undone");return;}
   const backup={finish:Object.fromEntries(Object.keys(migue).map(k=>[k,finish[k]])),color:style.color,colors:Object.fromEntries(annotations.filter(a=>["arrow","number"].includes(a.type)).map(a=>[a.id,a.color]))};
   if(changeFinish(migue,false)===false)return;migueBackup=backup;style={...style,color:"#ff8a3d"};for(const a of annotations)if(["arrow","number"].includes(a.type))a.color="#ff8a3d";selected=null;commit();render();toast("Beautify applied");};
-function applyColor(color){const a=annotations.find(a=>a.id===selected);if(a)a.color=color;else style.color=color;commit();render();}
+function applyColor(color){const a=annotations.find(a=>a.id===selected&&a.type!=="image");if(a)a.color=color;else style.color=color;commit();render();}
 for(const b of $$("[data-color]"))b.onclick=()=>applyColor(b.dataset.color);
 $("#color").onchange=e=>applyColor(e.target.value);
 function fitText(a){const ctx=canvas.getContext("2d");ctx.font=textFont(a);a.w=Math.min(canvasSize.width,Math.ceil(ctx.measureText(a.text).width+26));a.h=a.fontSize+24;a.x=clamp(a.x,0,Math.max(0,canvasSize.width-a.w));a.y=clamp(a.y,0,Math.max(0,canvasSize.height-a.h));}
 // Applies to the selected text, or to the next text when none is selected.
 function applyText(patch){const a=annotations.find(a=>a.id===selected&&a.type==="text");if(a){Object.assign(a,patch);fitText(a);}else style={...style,...patch};commit();render();}
 $("#font").onchange=e=>applyText({font:e.target.value});$("#font-size").onchange=e=>applyText({fontSize:Number(e.target.value)});
-$("#stroke").onchange=e=>{const width=Number(e.target.value),a=annotations.find(a=>a.id===selected);if(a)a.width=width;style.width=width;commit();render();};
+$("#stroke").onchange=e=>{const width=Number(e.target.value),a=annotations.find(a=>a.id===selected&&a.type!=="image");if(a)a.width=width;style.width=width;commit();render();};
 function positionTextEditor(){
   if(textEditor.hidden||!image||!composition)return;
   const a=annotations.find(item=>item.id===textEditing)||{...style,x:textPoint.x,y:textPoint.y};
@@ -276,9 +301,10 @@ const areaTypes=["rectangle","redact","blur"];
 // Redactions move only with Select, so drawing next to one can never uncover the data it hides.
 const grabbable=a=>tool==="select"||!["redact","image"].includes(a.type);
 function target(p){
-  const a=annotations.find(a=>a.id===selected),handle=a&&grabbable(a)?handleAt(a,p):null;
+  const a=find(selected),handle=a&&grabbable(a)?handleAt(a,p):null;
   if(handle)return {a,handle};
-  for(let i=annotations.length-1;i>=0;i--){const b=annotations[i];if(grabbable(b)&&hitAnnotation(b,p,6/zoom)&&(tool==="select"||!areaTypes.includes(b.type)||!hitAnnotation(b,p,-6/zoom)))return {a:b,handle:null};}
+  const order=[...stack(false),...stack(true)].reverse();
+  for(const b of order){if(b===base?hitAnnotation(base,p,0)&&tool==="select":grabbable(b)&&hitAnnotation(b,p,6/zoom)&&(tool==="select"||!areaTypes.includes(b.type)||!hitAnnotation(b,p,-6/zoom)))return {a:b,handle:null};}
   return null;
 }
 function grab(p){
@@ -306,7 +332,7 @@ interaction.addEventListener("pointerdown",event=>{
   if(tool==="arrow"){a.x2=p.x;a.y2=p.y;}annotations.push(a);selected=a.id;drag={kind:"create",id:a.id,start:p};render();
 });
 function updateDrag(event){
-  if(!drag||!image)return;const p=bounded(point(event)),a=annotations.find(a=>a.id===drag.id);if(!a)return;
+  if(!drag||!image)return;const p=bounded(point(event)),a=find(drag.id);if(!a)return;
   if(drag.kind==="create"){if(a.type==="arrow"){a.x2=p.x;a.y2=p.y;}else Object.assign(a,normalRect(drag.start.x,drag.start.y,p.x,p.y));}
   if(drag.kind==="move"){
     const b=annotationBounds(drag.original),rx=[-b.x,canvasSize.width-b.x-b.w],ry=[-b.y,canvasSize.height-b.y-b.h],dx=clamp(p.x-drag.start.x,Math.min(...rx),Math.max(...rx)),dy=clamp(p.y-drag.start.y,Math.min(...ry),Math.max(...ry));
@@ -334,7 +360,7 @@ interaction.addEventListener("pointermove",event=>{
   const cursor=t?.handle?(["nw","se"].includes(t.handle)?"nwse-resize":["ne","sw"].includes(t.handle)?"nesw-resize":"grab"):t?"move":toolCursor();
   if(interaction.style.cursor!==cursor)interaction.style.cursor=cursor;
 });
-function finishDrag(event){if(!drag)return;if(event?.type==="pointerup")updateDrag(event);const a=annotations.find(a=>a.id===drag.id);if(drag.kind==="create"&&a){const b=annotationBounds(a);if((a.type==="arrow"&&Math.hypot(a.x2-a.x,a.y2-a.y)<5)||(a.type!=="arrow"&&(b.w<3||b.h<3))){annotations=annotations.filter(item=>item.id!==a.id);selected=null;}}drag=null;commit();render();}
+function finishDrag(event){if(!drag)return;if(event?.type==="pointerup")updateDrag(event);const a=find(drag.id);if(drag.kind==="create"&&a){const b=annotationBounds(a);if((a.type==="arrow"&&Math.hypot(a.x2-a.x,a.y2-a.y)<5)||(a.type!=="arrow"&&(b.w<3||b.h<3))){annotations=annotations.filter(item=>item.id!==a.id);selected=null;}}drag=null;commit();render();}
 interaction.addEventListener("pointerup",finishDrag);interaction.addEventListener("lostpointercapture",finishDrag);
 interaction.addEventListener("dblclick",event=>{const p=point(event),a=[...annotations].reverse().find(a=>a.type==="text"&&hitAnnotation(a,p));if(a){selected=a.id;editText(a);}});
 async function exportImage(kind){
@@ -373,9 +399,10 @@ document.addEventListener("keydown",async event=>{
   if(mod&&/^[1-8]$/.test(event.key)){event.preventDefault();activate(tabs[Number(event.key)-1]);return;}
   if(mod&&key==="z"){event.preventDefault();event.shiftKey?redo():undo();return;}
   if(mod&&key==="y"){event.preventDefault();redo();return;}
+  if(mod&&["BracketRight","BracketLeft"].includes(event.code)){event.preventDefault();arrange(event.code==="BracketRight"?(event.shiftKey?"front":"forward"):(event.shiftKey?"back":"backward"));return;}
   if(mod&&key==="0"){event.preventDefault();fitMode=true;computeZoom();drawSelection();return;}
   if(mod&&key==="s"){event.preventDefault();await exportImage("save");return;}
-  if(event.key==="Escape"){if(drag){if(drag.kind==="create")annotations=annotations.filter(a=>a.id!==drag.id);else Object.assign(annotations.find(a=>a.id===drag.id),drag.original);drag=null;}selected=null;setTool("select");render();return;}
+  if(event.key==="Escape"){if(drag){if(drag.kind==="create")annotations=annotations.filter(a=>a.id!==drag.id);else Object.assign(find(drag.id),drag.original);drag=null;}selected=null;setTool("select");render();return;}
   if(["Delete","Backspace"].includes(event.key)){event.preventDefault();deleteSelected();return;}
   if(!mod){const shortcuts={v:"select",n:"number",a:"arrow",r:"rectangle",t:"text",o:"redact",b:"blur"};if(shortcuts[key])setTool(shortcuts[key]);}
 });

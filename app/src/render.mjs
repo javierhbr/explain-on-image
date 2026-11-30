@@ -36,7 +36,7 @@ function paintRedactions(ctx,annotations) {
 export class CompositionRenderer {
   constructor(image=null) {
     this.image=image;this.redacted=null;this.redactionKey=null;this.blurs=new Map();this.cachePixels=0;
-    this.layers=new Map();this.size=null;
+    this.layers=new Map();this.size=null;this.base=null;
     this.blurBudget=MAX_BLUR_CACHE_PIXELS;this.exportPixels=0;this.signatureFallback="";
     this.stats={previewPaints:0,nativePaints:0,blurBuilds:0,sourceBuilds:0};
   }
@@ -54,6 +54,13 @@ export class CompositionRenderer {
     this.size=size?{width:size.width,height:size.height}:null;this.redactionKey=null;this.clearBlurCache();
   }
   canvasSize() { return this.size||imageSize(this.image); }
+  // Where the first image sits on the canvas; defaults to its natural size at (0,0).
+  setBase(rect) {
+    // z = how many added images are drawn below the first image.
+    const next=rect?{x:rect.x,y:rect.y,w:rect.w,h:rect.h,z:rect.z||0}:null;
+    if(JSON.stringify(next)===JSON.stringify(this.base))return;
+    this.base=next;this.redactionKey=null;this.clearBlurCache();
+  }
   setLayers(layers) {
     this.layers=layers;
     this.redactionKey=null;
@@ -65,9 +72,10 @@ export class CompositionRenderer {
   source(annotations) {
     const redactions=annotations.filter(a=>a.type==="redact");
     const imageLayers=annotations.filter(a=>a.type==="image");
-    const {width,height}=this.canvasSize(),base=imageSize(this.image),extended=width!==base.width||height!==base.height;
+    const {width,height}=this.canvasSize(),natural=imageSize(this.image),base=this.base||{x:0,y:0,w:natural.width,h:natural.height};
+    const extended=width!==natural.width||height!==natural.height||base.x!==0||base.y!==0||base.w!==natural.width||base.h!==natural.height;
     const key=JSON.stringify([
-      [width,height],
+      [width,height,base.x,base.y,base.w,base.h,base.z||0],
       redactions.map(a=>[a.x,a.y,a.w,a.h,a.color]),
       imageLayers.map(a=>[a.id,a.x,a.y,a.w,a.h])
     ]);
@@ -80,12 +88,15 @@ export class CompositionRenderer {
         resize(this.redacted,width,height);
         const ctx=this.redacted.getContext("2d");
         ctx.clearRect(0,0,width,height);
-        if(extended){ctx.fillStyle="#ffffff";ctx.fillRect(base.width,0,width-base.width,height);ctx.fillRect(0,base.height,base.width,height-base.height);}
-        ctx.drawImage(this.image,0,0);
-        for(const layer of imageLayers){
+        if(extended){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);}
+        const drawBase=()=>extended?ctx.drawImage(this.image,base.x,base.y,base.w,base.h):ctx.drawImage(this.image,0,0);
+        const z=Math.min(base.z||0,imageLayers.length);
+        imageLayers.forEach((layer,i)=>{
+          if(i===z)drawBase();
           const bitmap=this.layers.get(layer.id);
           if(bitmap)ctx.drawImage(bitmap,layer.x,layer.y,layer.w,layer.h);
-        }
+        });
+        if(z===imageLayers.length)drawBase();
         // No filter or resampling may see pixels underneath these masks.
         paintRedactions(ctx,redactions);this.stats.sourceBuilds++;
       }
